@@ -4,7 +4,7 @@
   "description": "Bombas, amigos e bichinhos: jogo de festa para até 5 pessoas.",
   "start_url": "./",
   "scope": "./",
-  "display": "fullscreen",
+  "display": "standalone",
   "orientation": "any",
   "background_color": "#0b0e1a",
   "theme_color": "#2a1a6a",
