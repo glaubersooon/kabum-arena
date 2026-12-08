@@ -1,0 +1,16 @@
+{
+  "name": "KABUM! Arena",
+  "short_name": "KABUM!",
+  "description": "Bombas, amigos e bichinhos: jogo de festa para até 5 pessoas.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#0b0e1a",
+  "theme_color": "#2a1a6a",
+  "icons": [
+    { "src": "icones/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icones/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icones/icone-512-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
