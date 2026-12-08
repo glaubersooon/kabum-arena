@@ -252,6 +252,12 @@ class Game {
   eggKind(x, y) { const h = ((x * 73 + y * 151 + (this.eggSeed || 0) * 31) * 2654435761) >>> 0; return MOUNT_KINDS[(h >>> 7) % MOUNT_KINDS.length]; }
 
   pickup(p, type, tx, ty) {
+    // com a caveira, pegar qualquer outro item cura: a caveira sai pulando dele para outro lugar
+    if (p.curse && type !== 'skull') {
+      p.curse = null; p.curseT = 0;
+      this.popup('LIVRE!', p.x, p.y, '#c98bff');
+      this.flingItem('skull', Math.round(p.x), Math.round(p.y));
+    }
     switch (type) {
       case 'bomb': p.maxBombs = Math.min(8, p.maxBombs + 1); break;
       case 'fire': p.fire = Math.min(10, p.fire + 1); break;
@@ -344,7 +350,12 @@ class Game {
     if (p.mount) { this.loseMount(p); return; }
     if (p.shield && typeof Online !== "undefined") Online.buzz(p.device, 160);
     if (p.shield) { p.shield = 0; p.invuln = 1.6; Audio2.sfx.shield(); Audio2.voice(p.ch, 'ouch', true); this.burst(p.x, p.y, '#7ef9ff', 18); return; }
+    const drops = this.dropList(p);
     p.alive = false; p.deathT = 0; p.curse = null; p.ghost = null; p.stunT = 0;
+    // os itens que ele tinha pegado se espalham pela arena
+    const px = Math.round(p.x), py = Math.round(p.y);
+    drops.forEach((type, i) => this.flingItem(type, px, py, i > 0));
+    this.resetStats(p);
     if (typeof Online !== "undefined") Online.buzz(p.device, 450);
     Audio2.sfx.die(); Audio2.voice(p.ch, 'die', true);
     this.burst(p.x, p.y, p.ch.color, 24);
@@ -489,19 +500,40 @@ class Game {
     return this.landingSpot(rx, ry, ix, iy, 3);
   }
 
-  // a caveira não queima: pula girando para um lugar livre longe dali
-  flingItem(type, x, y) {
-    const free = [];
+  // itens que o jogador ganhou na partida (acima do que o personagem já tem de nascença)
+  dropList(p) {
+    const perk = p.ch.perk || {}, out = [];
+    const add = (t, n) => { for (let i = 0; i < n; i++) out.push(t); };
+    add('bomb', p.maxBombs - 1 - (perk.bombs || 0));
+    const fire = p.fire - 2 - (perk.fire || 0);
+    if (fire >= 5) add('maxfire', 1); else add('fire', fire);
+    add('speed', p.speedLv - Math.max(0, 1 + (perk.speed || 0)));
+    if (p.kick && !perk.kick) out.push('kick');
+    if (p.glove && !perk.glove) out.push('glove');
+    if (p.line && !perk.line) out.push('line');
+    if (p.bombType === 'pierce') out.push('pierce');
+    else if (p.bombType === 'remote' && !perk.remote) out.push('remote');
+    if (p.curse) out.push('skull');
+    return out.slice(0, 12);
+  }
+
+  // item que pula girando para um lugar livre longe dali (caveira que levou explosão, caveira curada, itens de quem morreu)
+  flingItem(type, x, y, quiet) {
+    let free = [];
+    const any = [];
     for (let yy = 1; yy < ROWS - 1; yy++) for (let xx = 1; xx < COLS - 1; xx++) {
       if (this.map[yy][xx] !== 0 || this.items[yy][xx] || this.flames[yy][xx] || this.bombAt(xx, yy)) continue;
       if (this.flying.some(f => f.x1 === xx && f.y1 === yy) || this.pending.some(p => p.x === xx && p.y === yy)) continue;
       const d = Math.abs(xx - x) + Math.abs(yy - y);
       if (d >= 3 && d <= 8) free.push([xx, yy]);
+      if (d >= 1) any.push([xx, yy]);
     }
+    if (!free.length) free = any;
     if (!free.length) return;
     const [x1, y1] = free[(Math.random() * free.length) | 0];
     this.flying.push({ type, x0: x, y0: y, x1, y1, t: 0, dur: 0.6 + Math.hypot(x1 - x, y1 - y) * 0.05 });
-    Audio2.sfx.boing(); this.burst(x, y, '#c98bff', 10);
+    if (!quiet) Audio2.sfx.boing();
+    this.burst(x, y, type === 'skull' ? '#c98bff' : '#fff27a', quiet ? 4 : 10);
   }
 
   // true nos últimos segundos antes dos blocos começarem a cair
@@ -615,7 +647,7 @@ class Game {
       f.t += dt;
       if (f.t >= f.dur) {
         this.flying.splice(this.flying.indexOf(f), 1);
-        if (this.map[f.y1][f.x1] === 0 && !this.items[f.y1][f.x1] && !this.bombAt(f.x1, f.y1)) { this.items[f.y1][f.x1] = f.type; Audio2.sfx.thud(); this.burst(f.x1, f.y1, '#b04bff', 10); }
+        if (this.map[f.y1][f.x1] === 0 && !this.items[f.y1][f.x1] && !this.bombAt(f.x1, f.y1)) { this.items[f.y1][f.x1] = f.type; Audio2.sfx.thud(); this.burst(f.x1, f.y1, f.type === 'skull' ? '#b04bff' : '#fff27a', 10); }
         else this.flingItem(f.type, f.x1, f.y1);
       }
     }
