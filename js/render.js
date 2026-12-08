@@ -380,24 +380,25 @@ const Render = (() => {
     // NPC: etiqueta menor, cinza-escura, com carinha de robô e o nome apagado — dá para separar de longe.
     for (const [p, x, y0] of labels) {
       const npc = !!p.cpu, name = p.ch.name, tag = npc ? 'NPC' : 'J' + (p.slot + 1);
-      const fs = Math.max(npc ? 10 : 13, Math.round(ts * (npc ? 0.26 : 0.34))), bs = Math.max(npc ? 9 : 11, Math.round(fs * (npc ? 0.82 : 0.9)));
+      const fs = Math.max(npc ? 8 : 9, Math.round(ts * (npc ? 0.19 : 0.23))), bs = Math.max(8, Math.round(fs * (npc ? 0.82 : 0.88)));
       ctx.font = `900 ${fs}px Segoe UI`; const nw = ctx.measureText(name).width;
       ctx.font = `900 ${bs}px Segoe UI`; const icon = npc ? bs * 1.05 : 0, bw = ctx.measureText(tag).width + bs * 0.8 + icon;
       const padX = fs * 0.45, gap = fs * 0.35, hgt = fs * 1.5, w = padX + nw + gap + bw + padX * 0.4;
-      const ly = Math.max(L.hud + hgt / 2 + 3, y0 - ts * (npc ? 0.98 : 1.06)), lx = x - w / 2, bh = hgt * 0.76;
+      const ly = Math.max(L.hud + hgt / 2 + 3, y0 - ts * (npc ? 0.9 : 0.95)), lx = x - w / 2, bh = hgt * 0.76;
       ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = ts * 0.12; ctx.shadowOffsetY = ts * 0.04;
+      ctx.globalAlpha = 0.72; // discreta: dá para ver um pouco do jogo por trás
+      ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = ts * 0.06; ctx.shadowOffsetY = ts * 0.02;
       if (npc) { ctx.fillStyle = 'rgba(40,42,58,0.88)'; }
       else { const lg = ctx.createLinearGradient(0, ly - hgt / 2, 0, ly + hgt / 2); lg.addColorStop(0, shade(p.color, 40)); lg.addColorStop(1, shade(p.color, -40)); ctx.fillStyle = lg; }
       roundRect(ctx, lx, ly - hgt / 2, w, hgt, hgt / 2); ctx.fill();
       ctx.shadowColor = 'transparent';
-      if (npc) { ctx.setLineDash([fs * 0.35, fs * 0.25]); ctx.strokeStyle = p.color; ctx.lineWidth = Math.max(1.5, ts * 0.035); }
-      else { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2, ts * 0.055); }
+      if (npc) { ctx.setLineDash([fs * 0.35, fs * 0.25]); ctx.strokeStyle = p.color; ctx.lineWidth = Math.max(1, ts * 0.025); }
+      else { ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = Math.max(1.2, ts * 0.03); }
       roundRect(ctx, lx, ly - hgt / 2, w, hgt, hgt / 2); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = npc ? 'rgba(40,42,58,0.88)' : '#ffffff'; ctx.beginPath(); ctx.moveTo(x - fs * 0.3, ly + hgt / 2); ctx.lineTo(x + fs * 0.3, ly + hgt / 2); ctx.lineTo(x, ly + hgt / 2 + fs * 0.38); ctx.closePath(); ctx.fill();
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
       ctx.font = `900 ${fs}px Segoe UI`;
-      ctx.strokeStyle = npc ? '#15161f' : '#000'; ctx.lineWidth = fs * 0.22; ctx.strokeText(name, lx + padX, ly + fs * 0.05);
+      ctx.strokeStyle = npc ? '#15161f' : '#000'; ctx.lineWidth = fs * 0.16; ctx.strokeText(name, lx + padX, ly + fs * 0.05);
       ctx.fillStyle = npc ? '#b9bdd4' : '#ffffff'; ctx.fillText(name, lx + padX, ly + fs * 0.05);
       const bx = lx + padX + nw + gap;
       ctx.fillStyle = npc ? '#5b5f78' : '#ffffff'; roundRect(ctx, bx, ly - bh / 2, bw, bh, bh * 0.32); ctx.fill();

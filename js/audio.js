@@ -1,7 +1,24 @@
 // ===== Sons sintetizados (sem arquivos externos) =====
 const Audio2 = (() => {
-  let ctx = null, master = null, musicGain = null, noiseBuf = null, sfxBus = null, verb = null;
-  let musicOn = true;
+  let ctx = null, master = null, musicGain = null, noiseBuf = null, verb = null;
+  // volumes separados (0 a 10): música de fundo, vozes dos personagens, efeitos e explosões das bombas
+  const VOL = { music: 10, voice: 10, fx: 10, boom: 10 };
+  let muted = false; // "Todos os sons" desligado: silencia tudo de uma vez, sem mexer nos volumes
+  try { const s = JSON.parse(localStorage.getItem('kabum-som') || 'null'); if (s) { for (const k in VOL) if (s[k] >= 0 && s[k] <= 10) VOL[k] = s[k] | 0; muted = !!s.mute; } } catch (e) {}
+  let musicOn = VOL.music > 0;
+  const lvl = v => Math.pow(v / 10, 1.6);
+  // cada tipo de som tem o seu canal (com o seu pedaço do eco); "bus" é o canal do som que está sendo criado agora
+  const buses = {}, sends = {};
+  let bus = null, cat = 'fx';
+  const send = () => sends[cat];
+  function onBus(c, fn) { const pc = cat, pb = bus; cat = c; bus = buses[c] || master; try { fn(); } finally { cat = pc; bus = pb; } }
+  function applyVol() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    master.gain.setTargetAtTime(muted ? 0 : 0.62, t, 0.03);
+    musicGain.gain.setTargetAtTime(0.22 * lvl(VOL.music), t, 0.03);
+    for (const k of ['voice', 'fx', 'boom']) { buses[k].gain.setTargetAtTime(lvl(VOL[k]), t, 0.03); sends[k].gain.setTargetAtTime(lvl(VOL[k]), t, 0.03); }
+  }
 
   function unlock() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -11,7 +28,7 @@ const Audio2 = (() => {
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
       comp.connect(ctx.destination);
-      master = ctx.createGain(); master.gain.value = 0.62; master.connect(comp);
+      master = ctx.createGain(); master.gain.value = muted ? 0 : 0.62; master.connect(comp);
       musicGain = ctx.createGain(); musicGain.gain.value = 0.22; musicGain.connect(master);
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 1.5, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
@@ -22,14 +39,20 @@ const Audio2 = (() => {
       for (let ch = 0; ch < 2; ch++) { const b = ir.getChannelData(ch); for (let i = 0; i < len; i++) b[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
       verb.buffer = ir;
       const wet = ctx.createGain(); wet.gain.value = 0.16; verb.connect(wet); wet.connect(master);
-      sfxBus = master;
+      for (const k of ['voice', 'fx', 'boom']) {
+        buses[k] = ctx.createGain(); buses[k].connect(master);
+        sends[k] = ctx.createGain(); sends[k].connect(verb);
+        buses[k].gain.value = sends[k].gain.value = lvl(VOL[k]);
+      }
+      musicGain.gain.value = 0.22 * lvl(VOL.music);
+      bus = buses.fx;
     } catch (e) { ctx = null; }
   }
   // saída com posição esquerda/direita e um pouco de eco
   function out(pan, wet = true) {
-    let node = master;
-    if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); p.connect(master); if (wet && verb) p.connect(verb); return p; }
-    if (wet && verb) { const s = ctx.createGain(); s.connect(master); s.connect(verb); return s; }
+    let node = bus;
+    if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); p.connect(bus); if (wet && verb) p.connect(send()); return p; }
+    if (wet && verb) { const s = ctx.createGain(); s.connect(bus); s.connect(send()); return s; }
     return node;
   }
 
@@ -41,7 +64,7 @@ const Audio2 = (() => {
     if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g); g.connect(dest || master);
+    o.connect(g); g.connect(dest || bus);
     o.start(t); o.stop(t + dur + 0.02);
   }
 
@@ -52,7 +75,7 @@ const Audio2 = (() => {
     const f = ctx.createBiquadFilter(); f.type = type; f.Q.value = q;
     f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
     const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    s.connect(f); f.connect(g); g.connect(dest || master);
+    s.connect(f); f.connect(g); g.connect(dest || bus);
     s.start(t, Math.random() * 0.3); s.stop(t + dur);
   }
 
@@ -146,6 +169,8 @@ const Audio2 = (() => {
       syl(0.42, 0.18, pf, pf * 1.5, "i", "a", { fs: 1.4, vol: 0.22 });
     },
   };
+  // bomba no chão e explosões vão para o volume "Bombas"; o resto, para "Efeitos"
+  for (const k of Object.keys(sfx)) { const f = sfx[k], c = k === 'boom' || k === 'place' ? 'boom' : 'fx'; sfx[k] = (...a) => onBus(c, () => f(...a)); }
 
   // ---- Vozes dos personagens ----
   // Humanos: um "fio de voz" passa por filtros de vogal (formantes). Homens têm voz mais grave
@@ -167,11 +192,11 @@ const Audio2 = (() => {
     const g = ctx.createGain(), v = o.vol || 0.3, att = o.att || Math.min(0.025, dur * 0.3);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + att);
     g.gain.setValueAtTime(v, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    let dest = master;
+    let dest = bus;
     if (o.trem) { // tremor de volume (coaxar do sapo, "ééé" da ovelha)
       const tg = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain();
       tg.gain.value = 1 - o.trem * 0.5; l.frequency.value = o.tr || 30; lg.gain.value = o.trem * 0.5;
-      l.connect(lg); lg.connect(tg.gain); l.start(t); l.stop(t + dur + 0.05); tg.connect(master); dest = tg;
+      l.connect(lg); lg.connect(tg.gain); l.start(t); l.stop(t + dur + 0.05); tg.connect(bus); dest = tg;
     }
     g.connect(dest);
     if (o.raw) osc.connect(g);
@@ -607,7 +632,19 @@ const Audio2 = (() => {
   function music(play, fast = false) { if (play) startSong(fast ? 'hurry' : 'game', fast ? 0 : 0.85); else { stopSong(); songName = null; } }
   // telas de menu pedem a música do menu a cada quadro (só começa se já não estiver tocando)
   function want(name) { if (songName !== name || (!schedTimer && musicOn && ctx)) startSong(name); }
-  function toggleMusic() { musicOn = !musicOn; if (!musicOn) stopSong(); else if (songName) startSong(songName); return musicOn; }
+  function toggleMusic() { setVol('music', VOL.music > 0 ? 0 : 10); return musicOn; }
+  // muda um volume (0 a 10), guarda no aparelho e aplica na hora
+  function setVol(k, v) {
+    if (!(k in VOL)) return;
+    VOL[k] = Math.max(0, Math.min(10, v | 0));
+    save();
+    applyVol();
+    const on = VOL.music > 0;
+    if (on !== musicOn) { musicOn = on; if (!musicOn) { const n = songName; stopSong(); songName = n; } else if (songName) startSong(songName); }
+  }
+  function save() { try { localStorage.setItem('kabum-som', JSON.stringify(Object.assign({ mute: muted }, VOL))); } catch (e) {} }
+  // liga/desliga todos os sons de uma vez (os volumes de cada tipo ficam guardados)
+  function setMute(on) { muted = !!on; save(); applyVol(); }
 
   // jogo fora da tela (tela bloqueada, outro app ou aba): silencia tudo; ao voltar, o som volta
   let slept = false;
@@ -616,5 +653,6 @@ const Audio2 = (() => {
     if (on && ctx.state === 'running') { slept = true; ctx.suspend().catch(() => {}); }
     else if (!on && slept) { slept = false; ctx.resume().catch(() => {}); }
   }
-  return { unlock, sleep, sfx, voice, music, want, toggleMusic, get musicOn() { return musicOn; }, get ready() { return !!ctx && ctx.state === 'running'; } };
+  const voiceOut = (...a) => onBus('voice', () => voice(...a));
+  return { unlock, sleep, sfx, voice: voiceOut, music, want, toggleMusic, setVol, vol: k => VOL[k], setMute, get muted() { return muted; }, get musicOn() { return musicOn; }, get ready() { return !!ctx && ctx.state === 'running'; } };
 })();

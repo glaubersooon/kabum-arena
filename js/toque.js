@@ -72,15 +72,10 @@ const Toque = (() => {
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     const root = document.createElement('div'); root.id = 'toque'; root.innerHTML = HTML; document.body.appendChild(root);
     const $ = id => document.getElementById(id);
-    // primeira encostada: libera o som, tela cheia e tenta deitar o celular
-    let first = true;
+    // encostar na tela libera o som. Sem tela cheia no celular: a barra do sistema (voltar/início)
+    // continua aparecendo, e quem desliza para chamá-la não toca em nada do jogo sem querer
     document.addEventListener('pointerdown', () => {
       if (typeof Audio2 !== 'undefined') Audio2.unlock();
-      if (!first) return; first = false;
-      try {
-        const d = document.documentElement, p = d.requestFullscreen ? d.requestFullscreen() : d.webkitRequestFullscreen && d.webkitRequestFullscreen();
-        if (p && p.then) p.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {});
-      } catch (_) {}
     }, true);
     // toques direto na tela do jogo (menus): guardados para o próximo quadro
     // direcional: arrasta o dedo como um analógico (com "segunda opção" para virar esquinas)

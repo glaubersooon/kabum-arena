@@ -17,7 +17,7 @@ function goto(scene) { App.scene = scene; App.sel = 0; }
 function S(W, H) { return Math.min(W, H); }
 
 // --------- TÍTULO ---------
-const TITLE_ITEMS = ['JOGAR', 'TESTE DE CONTROLES', 'COMO JOGAR', 'MÚSICA'];
+const TITLE_ITEMS = ['JOGAR', 'TESTE DE CONTROLES', 'COMO JOGAR', 'SOM'];
 const titleItems = () => TITLE_ITEMS;
 function titleUpdate() {
   const items = titleItems();
@@ -31,7 +31,7 @@ function titleUpdate() {
       if (App.sel === 0) openSelect(d.id);
       else if (App.sel === 1) goto('pads');
       else if (App.sel === 2) goto('help');
-      else Audio2.toggleMusic();
+      else openSom('title');
       return;
     }
   }
@@ -57,7 +57,7 @@ function titleDraw(ctx, W, H) {
   // (celular deitado com 5 botões: encolhe um pouco para caber acima do palco)
   const bw = Math.min(W * 0.7, s * 0.55), bh = Math.min(s * (touch ? 0.085 : 0.062), (floorY - csz * 0.9 - by0) / (items.length * 1.3));
   items.forEach((it, i) => {
-    const label = i === 3 ? `MÚSICA: ${Audio2.musicOn ? 'LIGADA' : 'DESLIGADA'}` : it;
+    const label = it;
     const by = by0 + i * bh * 1.3;
     UI.button(ctx, W / 2 - bw / 2, by, bw, bh, label, App.sel === i, t);
     Toque.zone(W / 2 - bw / 2 - 10, by - bh * 0.15, bw + 20, bh * 1.3, () => { App.sel = i; Toque.press('confirm'); });
@@ -439,20 +439,23 @@ function rulesDrawTouch(ctx, W, H) {
   const s = S(W, H), R = App.rules, t = App.t, vals = ruleValues(), N = RULE_ROWS.length, NO = N - 1;
   UI.bg(ctx, W, H, t);
   UI.title(ctx, 'REGRAS DA PARTIDA', W / 2, H * 0.085, Math.min(s * 0.075, W * 0.05), '#5fe07a');
-  const land = W > H, cols = land ? 2 : 1, per = Math.ceil(NO / cols);
+  const land = W > H, cols = land ? 2 : 1;
   // deitado: opções em 2 colunas à esquerda, arena + explicação + COMEÇAR à direita
-  // em pé: em cima a arena (esquerda) com a explicação (direita); depois as opções e, embaixo, o COMEÇAR
+  // em pé: em cima a arena grande (esquerda) com Arena/Formato e a explicação ao lado (direita); depois as outras opções e, embaixo, o COMEÇAR
+  const ids = []; for (let i = land ? 0 : 2; i < NO; i++) ids.push(i);
+  const per = Math.ceil(ids.length / cols);
   const mx = W * 0.03, gap = W * 0.02, areaW = land ? W * 0.72 : W - mx * 2, cw = (areaW - gap * (cols - 1)) / cols, top = Math.max(H * 0.12, Math.max(20, s * 0.055) * 2 + s * 0.045); // abaixo do botão de voltar
-  const btnH = Math.max(38, s * 0.1), prevH = land ? 0 : Math.min(s * 0.36, H * 0.18), foot = land ? s * 0.02 : btnH + s * 0.045;
+  const prevW = land ? 0 : W * 0.6, prevH = land ? 0 : Math.min(H * 0.3, s * 0.06 + prevW / (COLS + 0.8) * (ROWS + 0.9));
+  const btnH = Math.max(38, s * 0.1), foot = land ? s * 0.02 : btnH + s * 0.045;
   const rowsTop = land ? top : top + prevH + s * 0.03; // em pé: as opções começam abaixo da arena
   const rowH = Math.min(s * 0.14, (H - rowsTop - foot) / per), rh = rowH * 0.86, labW = cw * (land ? 0.49 : 0.44) - rh * 0.35 - 6;
   // nomes das opções todos do mesmo tamanho (o do maior que couber); deitado, os mais compridos ficam curtos
   const SHORT = { 9: 'Nº de NPCs', 10: 'Quais NPCs', 11: 'Nível dos NPCs', 12: 'Analógico' }, lab = i => (land && SHORT[i]) || RULE_ROWS[i][0];
   let lfs = rh * 0.4; ctx.font = `bold ${Math.round(lfs)}px Segoe UI`;
-  for (let i = 0; i < NO; i++) lfs = Math.min(lfs, rh * 0.4 * labW / Math.max(1, ctx.measureText(lab(i)).width));
+  for (const i of ids) lfs = Math.min(lfs, rh * 0.4 * labW / Math.max(1, ctx.measureText(lab(i)).width));
   lfs = Math.max(8, lfs);
-  for (let i = 0; i < NO; i++) {
-    const c = Math.floor(i / per), r = i % per, x = mx + c * (cw + gap), y = rowsTop + r * rowH, h = rowH * 0.86, on = R.sel === i;
+  ids.forEach((i, p) => {
+    const c = Math.floor(p / per), r = p % per, x = mx + c * (cw + gap), y = rowsTop + r * rowH, h = rowH * 0.86, on = R.sel === i;
     ctx.fillStyle = on ? 'rgba(255,210,58,0.2)' : (r % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.1)');
     roundRect(ctx, x, y, cw, h, h * 0.3); ctx.fill();
     if (on) { ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 2.5; roundRect(ctx, x, y, cw, h, h * 0.3); ctx.stroke(); }
@@ -470,17 +473,38 @@ function rulesDrawTouch(ctx, W, H) {
     }
     const vl = arrows ? vx0 + aw : vx0, vr = arrows ? vx1 - aw : vx1;
     UI.fit(ctx, (land && i === 4 ? ['Espiral', 'Chuva', 'Desligada'][R.hurry] : vals[i]) + (opens ? '  ›' : ''), (vl + vr) / 2, y + h * 0.64, vr - vl - 8, h * 0.4, on ? '#ffd23a' : '#9fe8ff', 'bold', 'center');
-  }
+  });
   // arena escolhida + explicação da opção escolhida + COMEÇAR
-  const px = land ? mx + areaW + W * 0.025 : mx, pw = land ? W - mx - px : (W - mx * 2) * 0.54;
+  const px = land ? mx + areaW + W * 0.025 : mx, pw = land ? W - mx - px : prevW;
   const bw = land ? pw : W * 0.7, bx = land ? px : (W - bw) / 2, by = H - btnH - s * 0.02;
   const on = R.sel === N - 1;
   UI.button(ctx, bx, by, bw, btnH, 'COMEÇAR!', true, t, { c1: '#9dff8a', c2: '#2fbf4a', glow: '#5fe07a' });
   Toque.zone(bx - 8, by - 6, bw + 16, btnH + 12, () => { R.sel = N - 1; Toque.press('start'); });
   const py = top, ph = land ? Math.min(H * 0.42, pw * 0.72) : prevH;
   arenaPreview(ctx, px, py, pw, ph, t, s);
-  const sel = on ? 0 : R.sel, fs = land ? s * 0.034 : s * 0.03;
-  const dx = land ? px : px + pw + W * 0.03, dw = land ? pw : W - mx - dx, dy0 = land ? py + ph + s * 0.02 : py, dh = land ? by - dy0 - s * 0.02 : ph;
+  // tocar na arena troca para a próxima
+  Toque.zone(px, py, pw, ph, () => { R.sel = 0; Toque.press('right'); });
+  const sel = on ? 0 : R.sel, fs = land ? s * 0.034 : s * 0.028;
+  let dx = land ? px : px + pw + W * 0.03, dw = land ? pw : W - mx - dx, dy0 = land ? py + ph + s * 0.02 : py, dh = land ? by - dy0 - s * 0.02 : ph;
+  if (!land) {
+    // em pé: Arena e Formato bem discretos ao lado da arena (◀ valor ▶)
+    const lh2 = s * 0.032, sh = Math.min(s * 0.075, ph * 0.17);
+    [0, 1].forEach(i => {
+      const y0 = dy0 + i * (lh2 + sh + s * 0.025), y = y0 + lh2 * 1.15, onR = R.sel === i, aw = sh * 0.62;
+      UI.fit(ctx, i ? 'Formato' : 'Arena', dx, y0 + lh2 * 0.85, dw, lh2 * 0.85, onR ? '#ffd23a' : '#aab0d8', 'bold', 'left');
+      ctx.fillStyle = onR ? 'rgba(255,210,58,0.18)' : 'rgba(255,255,255,0.08)'; roundRect(ctx, dx, y, dw, sh, sh * 0.35); ctx.fill();
+      if (onR) { ctx.strokeStyle = 'rgba(255,210,58,0.8)'; ctx.lineWidth = 1.5; roundRect(ctx, dx, y, dw, sh, sh * 0.35); ctx.stroke(); }
+      for (const [ax, lbl, k] of [[dx + 3, '◀', 'left'], [dx + dw - aw - 3, '▶', 'right']]) {
+        ctx.fillStyle = onR ? 'rgba(255,210,58,0.9)' : 'rgba(120,130,220,0.4)'; roundRect(ctx, ax, y + sh * 0.12, aw, sh * 0.76, sh * 0.25); ctx.fill();
+        UI.fit(ctx, lbl, ax + aw / 2, y + sh * 0.64, aw, sh * 0.42, onR ? '#3a1600' : '#fff', '900', 'center');
+        Toque.zone(ax - 4, y - 4, aw + 8, sh + 8, () => { R.sel = i; Toque.press(k); });
+      }
+      Toque.zone(dx + aw + 4, y, dw - aw * 2 - 8, sh, () => { R.sel = i; Toque.press('right'); });
+      UI.fit(ctx, vals[i], dx + dw / 2, y + sh * 0.62, dw - aw * 2 - 10, sh * 0.38, onR ? '#ffd23a' : '#9fe8ff', 'bold', 'center');
+    });
+    const used = 2 * (lh2 + sh + s * 0.025) + s * 0.01;
+    dy0 += used; dh -= used;
+  }
   ctx.font = `normal ${Math.round(fs)}px Segoe UI`;
   const lines = []; let line = '';
   for (const w of RULE_ROWS[sel][1].split(' ')) { const tt = line ? line + ' ' + w : w; if (ctx.measureText(tt).width > dw * 0.97) { lines.push(line); line = w; } else line = tt; }

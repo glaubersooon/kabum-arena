@@ -101,11 +101,12 @@
     help: [helpUpdate, helpDraw],
     items: [itemsUpdate, itemsDraw],
     cpupick: [cpuPickUpdate, cpuPickDraw],
+    som: [somUpdate, somDraw],
   };
 
   // telas com botão de voltar no celular ('title' = volta direto para o título)
-  const BACK_SCENES = { select: 1, rules: 1, items: 1, cpupick: 1, help: 'title', pads: 'title' };
-  const MENU_MUSIC = { title: 1, select: 1, rules: 1, items: 1, cpupick: 1, help: 1, pads: 1 };
+  const BACK_SCENES = { select: 1, rules: 1, items: 1, cpupick: 1, som: 1, help: 'title', pads: 'title' };
+  const MENU_MUSIC = { title: 1, select: 1, rules: 1, items: 1, cpupick: 1, help: 1, pads: 1, som: 1 };
 
   // saiu do jogo (bloqueou a tela, foi para outro app/aba, minimizou ou clicou fora da janela):
   // a partida pausa sozinha e o som para; ao voltar, fica na tela de pausa esperando "Continuar"

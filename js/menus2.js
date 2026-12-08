@@ -1,14 +1,19 @@
 // ===== Telas: pausa, campeão, teste de controles, como jogar =====
 
 // --------- PAUSA ---------
+const PAUSE_ITEMS = ['CONTINUAR', 'SOM', 'SAIR PARA A SELEÇÃO'];
 function pauseUpdate() {
+  const N = PAUSE_ITEMS.length;
   for (const d of Input.list()) {
     const n = Input.nav(d.id);
-    if (n.up || n.down) { App.pauseSel = 1 - App.pauseSel; Audio2.sfx.move(); }
+    if (n.up) { App.pauseSel = (App.pauseSel + N - 1) % N; Audio2.sfx.move(); }
+    if (n.down) { App.pauseSel = (App.pauseSel + 1) % N; Audio2.sfx.move(); }
     if (Input.pressed(d.id, 'start') || Input.pressed(d.id, 'back')) { goto('game'); App.fade = 0; Audio2.music(true, !!(App.game && App.game.hurry)); return; }
     if (Input.pressed(d.id, 'confirm')) {
       Audio2.sfx.select();
-      if (App.pauseSel === 0) { goto('game'); App.fade = 0; Audio2.music(true, !!(App.game && App.game.hurry)); } else { Audio2.music(false); openSelect(); }
+      if (App.pauseSel === 0) { goto('game'); App.fade = 0; Audio2.music(true, !!(App.game && App.game.hurry)); }
+      else if (App.pauseSel === 1) openSom('pause');
+      else { Audio2.music(false); openSelect(); }
       return;
     }
   }
@@ -19,11 +24,97 @@ function pauseDraw(ctx, W, H) {
   const s = Math.min(W, H), big = touchOn(), pw = Math.min(W * 0.8, s * (big ? 0.95 : 0.6)), ph = s * (big ? 0.66 : 0.42), px = W / 2 - pw / 2, py = H / 2 - ph / 2 - (big ? s * 0.04 : 0);
   UI.glass(ctx, px, py, pw, ph, 24, '#ffd23a', true);
   UI.title(ctx, 'PAUSA', W / 2, py + ph * 0.24, s * 0.08, '#ffd23a');
-  ['CONTINUAR', 'SAIR PARA A SELEÇÃO'].forEach((it, i) => {
-    UI.button(ctx, px + pw * 0.12, py + ph * 0.36 + i * ph * 0.22, pw * 0.76, ph * 0.16, it, App.pauseSel === i, App.t);
-    Toque.zone(px + pw * 0.08, py + ph * 0.34 + i * ph * 0.22, pw * 0.84, ph * 0.2, () => { App.pauseSel = i; Toque.press('confirm'); });
+  PAUSE_ITEMS.forEach((it, i) => {
+    UI.button(ctx, px + pw * 0.12, py + ph * 0.34 + i * ph * 0.19, pw * 0.76, ph * 0.14, it, App.pauseSel === i, App.t);
+    Toque.zone(px + pw * 0.08, py + ph * 0.325 + i * ph * 0.19, pw * 0.84, ph * 0.17, () => { App.pauseSel = i; Toque.press('confirm'); });
   });
   UI.hints(ctx, [['A', 'escolher'], ['START', 'voltar ao jogo']], W / 2, py + ph + s * 0.05, s * 0.022, W * 0.9, 'Toque numa opção');
+}
+
+// --------- SOM (volumes; abre pelo título e pela pausa) ---------
+const SOM_ROWS = [
+  ['all', 'TODOS OS SONS', 'liga ou desliga todo o som do jogo', '#ffd23a'],
+  ['music', 'MÚSICA DE FUNDO', 'a trilha das telas e da partida', '#7ad7ff'],
+  ['voice', 'VOZES', 'os personagens e os bichinhos', '#ff9ad5'],
+  ['fx', 'EFEITOS', 'itens, chute, avisos e menus', '#9dff8a'],
+  ['boom', 'BOMBAS', 'bomba no chão e explosões', '#ffb347'],
+];
+let somSel = 0;
+function openSom(from) { goto('som'); App.somFrom = from; somSel = 0; }
+// toca uma amostra para ouvir o volume escolhido (a música já está tocando)
+function somPreview(k) {
+  if (k === 'voice') Audio2.voice(CHARACTERS[(Math.random() * CHARACTERS.length) | 0], 'yay', true);
+  else if (k === 'fx') Audio2.sfx.powerup();
+  else if (k === 'boom') Audio2.sfx.boom();
+}
+function somToggle() { Audio2.setMute(!Audio2.muted); if (!Audio2.muted) Audio2.sfx.select(); }
+function somSet(k, v) { if (v < 0 || v > 10 || v === Audio2.vol(k)) return; Audio2.setVol(k, v); somPreview(k); }
+function somClose() {
+  Audio2.sfx.back();
+  if (App.somFrom === 'pause' && App.game) { Audio2.music(false); goto('pause'); App.pauseSel = 1; }
+  else { goto('title'); App.sel = TITLE_ITEMS.indexOf('SOM'); }
+}
+function somUpdate() {
+  const N = SOM_ROWS.length + 1;
+  for (const d of Input.list()) {
+    const n = Input.nav(d.id);
+    if (n.up) { somSel = (somSel + N - 1) % N; Audio2.sfx.move(); }
+    if (n.down) { somSel = (somSel + 1) % N; Audio2.sfx.move(); }
+    const dir = n.left ? -1 : n.right ? 1 : 0;
+    if (dir && somSel < SOM_ROWS.length) { const k = SOM_ROWS[somSel][0]; if (k === 'all') { if (Audio2.muted !== (dir < 0)) somToggle(); } else somSet(k, Audio2.vol(k) + dir); }
+    if (Input.pressed(d.id, 'back') || Input.pressed(d.id, 'start') || (Input.pressed(d.id, 'confirm') && somSel === N - 1)) { somClose(); return; }
+    if (Input.pressed(d.id, 'confirm')) { if (somSel === 0) somToggle(); else somPreview(SOM_ROWS[somSel][0]); }
+  }
+}
+function somDraw(ctx, W, H) {
+  const s = Math.min(W, H), t = App.t, big = touchOn();
+  if (App.somFrom === 'pause' && App.game) { Render.draw(ctx, App.game, W, H); ctx.fillStyle = 'rgba(6,4,20,0.8)'; ctx.fillRect(0, 0, W, H); }
+  else UI.bg(ctx, W, H, t);
+  UI.title(ctx, 'SOM', W / 2, H * 0.11, Math.min(s * 0.08, W * 0.07), '#ffd23a');
+  const pw = Math.min(W * 0.94, s * (big ? 1.9 : 1.05)), px = (W - pw) / 2, top = H * 0.18;
+  const rowH = Math.min(s * (big ? 0.16 : 0.12), (H * 0.8 - top) / (SOM_ROWS.length + 1.1));
+  SOM_ROWS.forEach(([k, name, desc, color], i) => {
+    const y = top + i * rowH, h = rowH * 0.86, on = somSel === i, all = k === 'all', v = all ? 0 : Audio2.vol(k);
+    ctx.fillStyle = on ? 'rgba(255,210,58,0.2)' : (i % 2 ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.11)');
+    roundRect(ctx, px, y, pw, h, h * 0.3); ctx.fill();
+    if (on) { ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 2.5; roundRect(ctx, px, y, pw, h, h * 0.3); ctx.stroke(); }
+    if (all) {
+      // chave liga/desliga de todo o som
+      const off = Audio2.muted;
+      UI.fit(ctx, name, px + h * 0.3, y + h * 0.47, pw * 0.4, h * 0.32, '#fff', '900', 'left');
+      UI.fit(ctx, desc, px + h * 0.3, y + h * 0.78, pw * 0.4, h * 0.19, '#aab0d8', 'normal', 'left');
+      const sw = Math.min(pw * 0.42, h * 4.2), sx = px + pw - h * 0.15 - sw, sy = y + h * 0.14, shh = h * 0.72;
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; roundRect(ctx, sx, sy, sw, shh, shh / 2); ctx.fill();
+      ctx.fillStyle = off ? '#d9435a' : '#2fbf4a'; roundRect(ctx, off ? sx : sx + sw / 2, sy, sw / 2, shh, shh / 2); ctx.fill();
+      UI.fit(ctx, 'DESLIGADO', sx + sw / 4, sy + shh * 0.64, sw / 2 - 8, shh * 0.4, off ? '#fff' : '#8a8fb8', '900', 'center');
+      UI.fit(ctx, 'LIGADO', sx + sw * 0.75, sy + shh * 0.64, sw / 2 - 8, shh * 0.4, off ? '#8a8fb8' : '#fff', '900', 'center');
+      Toque.zone(px, y, pw, h, () => { somSel = i; somToggle(); });
+      if (off) ctx.globalAlpha = 0.4; // com tudo desligado, os volumes ficam apagadinhos
+      return;
+    }
+    Toque.zone(px, y, pw * 0.4, h, () => { somSel = i; somPreview(k); });
+    UI.fit(ctx, name, px + h * 0.3, y + h * 0.47, pw * 0.36, h * 0.3, v ? '#fff' : '#8a8fb8', 'bold', 'left');
+    UI.fit(ctx, desc, px + h * 0.3, y + h * 0.78, pw * 0.36, h * 0.19, '#aab0d8', 'normal', 'left');
+    UI.fit(ctx, v ? v * 10 + '%' : 'MUDO', px + pw * 0.455, y + h * 0.6, pw * 0.08, h * 0.28, v ? color : '#ff7a7a', 'bold', 'center');
+    // ◀ barrinhas ▶
+    const aw = h * 0.7, ax0 = px + pw * 0.505, ax1 = px + pw - h * 0.15 - aw, bx0 = ax0 + aw + h * 0.12, bx1 = ax1 - h * 0.12, seg = (bx1 - bx0) / 10;
+    for (const [ax, lbl, dir] of [[ax0, '◀', -1], [ax1, '▶', 1]]) {
+      ctx.fillStyle = on ? '#ffd23a' : 'rgba(120,130,220,0.45)'; roundRect(ctx, ax, y + h * 0.15, aw, h * 0.7, h * 0.22); ctx.fill();
+      UI.fit(ctx, lbl, ax + aw / 2, y + h * 0.64, aw, h * 0.4, on ? '#3a1600' : '#fff', '900', 'center');
+      Toque.zone(ax - 4, y, aw + 8, h, () => { somSel = i; somSet(k, v + dir); });
+    }
+    for (let j = 0; j < 10; j++) {
+      const sh = h * (0.18 + 0.5 * (j + 1) / 10), sx = bx0 + j * seg + seg * 0.12;
+      ctx.fillStyle = j < v ? color : 'rgba(255,255,255,0.13)';
+      roundRect(ctx, sx, y + h * 0.82 - sh, seg * 0.76, sh, Math.min(seg * 0.2, 5)); ctx.fill();
+      Toque.zone(bx0 + j * seg, y, seg, h, () => { somSel = i; somSet(k, j + 1); });
+    }
+  });
+  ctx.globalAlpha = 1;
+  const yO = top + SOM_ROWS.length * rowH + rowH * 0.1, okW = Math.min(pw * 0.4, s * 0.4), hO = rowH * 0.8;
+  UI.button(ctx, W / 2 - okW / 2, yO, okW, hO, 'OK', somSel === SOM_ROWS.length, t, { c1: '#9dff8a', c2: '#2fbf4a', glow: '#5fe07a' });
+  Toque.zone(W / 2 - okW / 2 - 8, yO - 4, okW + 16, hO + 8, () => { somSel = SOM_ROWS.length; Toque.press('start'); });
+  UI.hints(ctx, [['DPAD', '▲▼ escolher  ◀▶ volume'], ['A', 'ouvir'], ['B', 'voltar']], W / 2, H * 0.96, s * 0.022, W * 0.92, 'Toque nas barrinhas ou nas setas');
 }
 
 // --------- CAMPEÃO ---------
