@@ -1,6 +1,7 @@
 // Guarda o jogo no aparelho para abrir até sem internet (e sem o computador ligado).
 // - No site fixo (GitHub Pages): abre na hora com a cópia guardada e busca a versão nova por trás;
-//   a atualização aparece na próxima vez que o jogo for aberto.
+//   quando acha versão nova, avisa o jogo, que mostra o botão "Atualizar o jogo" na tela inicial
+//   (sem o toque, a versão nova entra sozinha na próxima vez que o jogo for aberto).
 // - Vindo do computador (JOGAR ONLINE): sempre busca a versão do computador; a cópia guardada
 //   só entra se o computador não responder.
 const CACHE = 'kabum-v1';
@@ -41,9 +42,38 @@ self.addEventListener('fetch', e => {
   }
   e.respondWith(caches.open(CACHE).then(async c => {
     const saved = await c.match(key);
-    const fresh = fetch(req, { cache: 'no-cache' }).then(r => { if (r.ok) c.put(key, r.clone()); return r; });
+    const fresh = fetch(req, { cache: 'no-cache' }).then(r => { if (r.ok) { c.put(key, r.clone()); if (FIXO && saved && changed(saved, r)) tell(); } return r; });
     if (FIXO && saved) { e.waitUntil(fresh.catch(() => {})); return saved; }
     try { return await fresh; } catch (err) { return saved || (req.mode === 'navigate' ? offline() : Response.error()); }
+  }));
+});
+
+// ---- aviso de versão nova ----
+// Quando um arquivo baixado por trás é diferente do guardado, avisa o jogo aberto, que mostra o
+// botão "Atualizar" na tela inicial. O jogo também pede uma conferência de vez em quando ('conferir'),
+// para quem deixa o app aberto muito tempo.
+function changed(a, b) {
+  const ea = a.headers.get('etag'), eb = b.headers.get('etag');
+  if (ea && eb) return ea !== eb;
+  const la = a.headers.get('last-modified'), lb = b.headers.get('last-modified');
+  return !!(la && lb && la !== lb);
+}
+function tell() {
+  return self.clients.matchAll({ includeUncontrolled: true, type: 'window' })
+    .then(cs => cs.forEach(cl => cl.postMessage({ kabum: 'nova-versao' })));
+}
+self.addEventListener('message', e => {
+  if (!FIXO || !e.data || e.data.kabum !== 'conferir') return;
+  e.waitUntil(caches.open(CACHE).then(async c => {
+    let novo = false;
+    await Promise.all(FILES.map(async f => {
+      try {
+        const saved = await c.match(f), r = await fetch(f, { cache: 'no-cache' });
+        if (!r.ok) return;
+        if (!saved || changed(saved, r)) { await c.put(f, r.clone()); if (saved) novo = true; }
+      } catch (err) {}
+    }));
+    if (novo) await tell();
   }));
 });
 
