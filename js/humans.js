@@ -34,9 +34,12 @@ const HUMANS = [
   { id: 'gustavo', name: 'Gustavo', desc: 'Apreciador do espaço e das estrelas', perk: { bombs: 1, kick: true }, perkText: '+1 Bomba e Chute',
     skin: '#9a6442', noBlush: true, hair: '#120d0c', hairStyle: 'buzz', brows: 'thick', eye: '#2a1a10', nose: 'wide', beard: '#120d0c', beardStyle: 'goatee', lips: '#4a2420',
     top: 'puffer', topC: '#1f1f2a', topC2: '#f0b429', pants: '#b3cdea', baggy: true, sag: '#d4d7dd', shoes: '#f6f6f8', sole: '#e9e4da', shoeAccent: '#c6ccd6', chunky: true, chain: true, pendant: true, earring: true },
+  { id: 'hemelly', name: 'Hemelly', desc: 'Toda de preto e de All Star', perk: { speed: 1, glove: true }, perkText: '+1 Velocidade e Luva',
+    skin: '#f9dfcf', hair: '#151216', hairStyle: 'midBangs', eye: '#6a3c1c', lashes: true, lips: '#d9788a',
+    top: 'plain', topC: '#1a181e', topC2: '#2c2a32', shortSleeve: true, bracelet: '#0c0a0e', pants: '#1e1c22', shoes: '#f7f6f2', allstar: true },
 ].map(h => Object.assign(h, { kind: 'human', dark: shade(h.topC, -40), light: h.skin }));
 // cor de destaque de cada um (nome, brilho nas telas)
-const HUMAN_COLORS = { joao: '#8fb3ff', bianca: '#e0466a', giovanna: '#c58aff', bruno: '#5fd08a', regina: '#ff4a5a', glauber: '#3fc9c0', hingrid: '#ff8a3a', camila: '#e8d24a', rhavi: '#f5a9b8', natasha: '#a8d4f0', gustavo: '#f0b429' };
+const HUMAN_COLORS = { joao: '#8fb3ff', bianca: '#e0466a', giovanna: '#c58aff', bruno: '#5fd08a', regina: '#ff4a5a', glauber: '#3fc9c0', hingrid: '#ff8a3a', camila: '#e8d24a', rhavi: '#f5a9b8', natasha: '#a8d4f0', gustavo: '#f0b429', hemelly: '#d9d9e6' };
 for (const h of HUMANS) h.color = HUMAN_COLORS[h.id];
 // humanos aparecem primeiro na lista de personagens
 CHARACTERS.unshift(...HUMANS);
@@ -60,9 +63,9 @@ function drawHuman(ctx, h, x, y, s, o = {}) {
   const back = dir === 'up';
 
   // cabelo comprido atrás do corpo
-  if (['bangsLong', 'longMiddle', 'longWavy', 'longSide', 'straightBob'].includes(h.hairStyle)) {
+  if (['bangsLong', 'longMiddle', 'longWavy', 'longSide', 'straightBob', 'midBangs'].includes(h.hairStyle)) {
     // compridos até a canela (os pés ficam em ~0.3; a canela em ~0.2 abaixo do centro)
-    const len = h.hairStyle === 'longWavy' ? 0.41 : h.hairStyle === 'straightBob' ? 0.36 : 0.39;
+    const len = h.hairStyle === 'longWavy' ? 0.41 : h.hairStyle === 'straightBob' ? 0.36 : h.hairStyle === 'midBangs' ? 0.33 : 0.39;
     const g = ctx.createLinearGradient(0, hy, 0, hy + s * len);
     g.addColorStop(0, h.hair); g.addColorStop(1, h.hair2 || shade(h.hair, -15));
     F(g, () => {
@@ -119,6 +122,15 @@ function drawHuman(ctx, h, x, y, s, o = {}) {
       ctx.beginPath(); ctx.moveTo(cx - s * 0.06, cy + s * 0.004); ctx.quadraticCurveTo(cx, cy + s * 0.008, cx + s * 0.055, cy - s * 0.022); ctx.stroke();
       ctx.strokeStyle = shade(h.shoes, -25); ctx.lineWidth = Math.max(0.8, s * 0.007);
       for (const k of [-0.022, -0.008]) { ctx.beginPath(); ctx.moveTo(cx - s * 0.02, cy + s * k - s * 0.012); ctx.lineTo(cx + s * 0.02, cy + s * k - s * 0.012); ctx.stroke(); }
+    } else if (h.allstar) { // tênis de lona branco de cano baixo: solado de borracha com listra preta, biqueira e cadarço
+      const cx = sx * s * 0.08 + side * s * 0.022, cy = ly + s * 0.055;
+      F(h.shoes, () => ctx.ellipse(cx, cy, s * 0.077, s * 0.046, 0, 0, Math.PI * 2));
+      F('#fbfaf6', () => RR(cx - s * 0.085, cy + s * 0.016, s * 0.17, s * 0.028, s * 0.012));
+      ctx.strokeStyle = '#22202a'; ctx.lineWidth = Math.max(0.8, s * 0.006);
+      ctx.beginPath(); ctx.moveTo(cx - s * 0.078, cy + s * 0.027); ctx.lineTo(cx + s * 0.078, cy + s * 0.027); ctx.stroke();
+      ctx.fillStyle = '#ece9e1'; ctx.beginPath(); ctx.ellipse(cx + side * s * 0.03, cy + s * 0.01, s * 0.032, s * 0.016, 0, 0, Math.PI * 2); ctx.fill(); // biqueira
+      ctx.strokeStyle = '#c9c5bb'; ctx.lineWidth = Math.max(0.8, s * 0.007);
+      for (const k of [-0.026, -0.012]) { ctx.beginPath(); ctx.moveTo(cx - s * 0.018, cy + s * k); ctx.lineTo(cx + s * 0.018, cy + s * k); ctx.stroke(); }
     } else F(h.shoes, () => ctx.ellipse(sx * s * 0.08 + side * s * 0.02, ly + s * 0.06, s * 0.075, s * 0.045, 0, 0, Math.PI * 2));
   }
 
@@ -243,7 +255,11 @@ function drawHuman(ctx, h, x, y, s, o = {}) {
     } else if (h.cat) { // braço de pelo escurecendo até a patinha
       const ag = ctx.createLinearGradient(0, 0, 0, s * 0.15); ag.addColorStop(0, h.topC); ag.addColorStop(1, h.hands);
       F(ag, () => ctx.ellipse(0, s * 0.06, s * 0.038, s * 0.085, 0, 0, Math.PI * 2));
+    } else if (h.shortSleeve) { // manga curta: braço de pele e a manguinha só no ombro
+      F(h.skin, () => ctx.ellipse(0, s * 0.06, s * 0.034, s * 0.07, 0, 0, Math.PI * 2));
+      F(sleeve, () => ctx.ellipse(0, s * 0.012, s * 0.046, s * 0.034, 0, 0, Math.PI * 2));
     } else F(sleeve, () => ctx.ellipse(0, s * 0.05, s * 0.04, s * 0.075, 0, 0, Math.PI * 2));
+    if (h.bracelet && sx < 0) F(h.bracelet, () => RR(-s * 0.037, s * 0.07, s * 0.074, s * 0.02, s * 0.009)); // pulseira no pulso
     F(h.hands || h.skin, () => ctx.arc(0, s * 0.12, s * 0.032, 0, Math.PI * 2));
     ctx.restore();
   }
@@ -483,6 +499,20 @@ function drawHairFront(ctx, h, hy, HR, s, back, side, F, t) {
     case 'bangsLong': // franja reta
       F(c, () => { ctx.ellipse(0, hy - HR * 0.2, HR * 1.08, HR * 0.85, 0, Math.PI, 0); ctx.lineTo(HR * 1.08, hy + HR * 0.3); ctx.lineTo(HR * 0.85, hy - HR * 0.25); ctx.lineTo(-HR * 0.85, hy - HR * 0.25); ctx.lineTo(-HR * 1.08, hy + HR * 0.3); ctx.closePath(); });
       if (back) F(c, () => ctx.ellipse(0, hy, HR * 1.08, HR * 1.0, 0, 0, Math.PI * 2));
+      break;
+    case 'midBangs': // liso, com franja reta cortada na metade da testa
+      F(c, () => {
+        ctx.ellipse(0, hy - HR * 0.2, HR * 1.08, HR * 0.85, 0, Math.PI, 0);
+        ctx.lineTo(HR * 1.08, hy + HR * 0.45); ctx.lineTo(HR * 0.88, hy - HR * 0.3); ctx.lineTo(HR * 0.8, hy - HR * 0.47);
+        for (let i = 1; i <= 8; i++) ctx.lineTo(HR * (0.8 - i * 0.2), hy - HR * (i % 2 ? 0.43 : 0.48)); // pontinhas da franja
+        ctx.lineTo(-HR * 0.88, hy - HR * 0.3); ctx.lineTo(-HR * 1.08, hy + HR * 0.45);
+        ctx.closePath();
+      });
+      if (back) F(c, () => ctx.ellipse(0, hy, HR * 1.08, HR * 1.0, 0, 0, Math.PI * 2));
+      else { // fios da franja
+        ctx.strokeStyle = shade(c, 40); ctx.lineWidth = Math.max(0.8, s * 0.008);
+        for (const k of [-0.45, -0.1, 0.25, 0.55]) { ctx.beginPath(); ctx.moveTo(HR * (k - 0.05), hy - HR * 0.82); ctx.quadraticCurveTo(HR * k, hy - HR * 0.65, HR * (k + 0.02), hy - HR * 0.5); ctx.stroke(); }
+      }
       break;
     case 'longMiddle': case 'longSide': case 'longWavy':
       F(c, () => {

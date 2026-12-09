@@ -214,7 +214,7 @@ const Audio2 = (() => {
   const HUMANS = {
     joao: { f: 235, sex: 'm' }, bruno: { f: 180, sex: 'm' }, glauber: { f: 200, sex: 'm' }, rhavi: { f: 220, sex: 'm' }, gustavo: { f: 165, sex: 'm' },
     bianca: { f: 400, sex: 'f' }, giovanna: { f: 330, sex: 'f', vib: 0.05, vr: 7 }, regina: { f: 345, sex: 'f', vib: 0.03, vr: 6 },
-    hingrid: { f: 410, sex: 'f' }, camila: { f: 370, sex: 'f' },
+    hingrid: { f: 410, sex: 'f' }, camila: { f: 370, sex: 'f' }, hemelly: { f: 420, sex: 'f' },
   };
   // Falas: sílabas inventadas, no estilo "blá-blá" de desenho.
   // [início, duração, altura início, altura fim (× f), vogal início, vogal fim, consoante, vibrato, pico (× f)]

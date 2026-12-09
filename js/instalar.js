@@ -14,6 +14,37 @@ const Instalar = (() => {
   const touch = () => typeof Toque !== 'undefined' && Toque.active;
   const can = () => !TV && touch() && !done && !installedNow();
 
+  // ---- versão nova do jogo ----
+  // O site guarda o jogo no aparelho e baixa as novidades por trás (sw.js). Quando chega uma
+  // versão nova, aparece o botão "Atualizar o jogo" no canto da tela inicial; um toque recarrega
+  // com a versão nova (sem precisar instalar de novo).
+  let nova = false, conferidoT = -1e9;
+  function conferir() {
+    if (performance.now() - conferidoT < 60000) return; // no máximo uma vez por minuto
+    conferidoT = performance.now();
+    const sw = navigator.serviceWorker;
+    if (sw.controller) sw.controller.postMessage({ kabum: 'conferir' });
+    sw.getRegistration().then(r => r && r.update()).catch(() => {});
+  }
+  if (!TV && 'serviceWorker' in navigator && window.isSecureContext) {
+    navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.kabum === 'nova-versao') nova = true; });
+    setTimeout(conferir, 8000);                                  // logo depois de abrir
+    setInterval(conferir, 10 * 60 * 1000);                       // e a cada 10 minutos com o jogo aberto
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) conferir(); }); // ao voltar para o app
+  }
+  function drawNova(ctx, W, H, y) {
+    const s = Math.min(W, H), h = Math.max(30, s * 0.07), w = h * 4.4, x = s * 0.025;
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 280);
+    ctx.save();
+    ctx.shadowColor = '#ffd23a'; ctx.shadowBlur = h * (0.25 + 0.45 * pulse);
+    ctx.fillStyle = '#ffd23a'; roundRect(ctx, x, y, w, h, h / 2); ctx.fill();
+    ctx.shadowBlur = 0; ctx.strokeStyle = '#fff6c8'; ctx.lineWidth = 1.5; roundRect(ctx, x, y, w, h, h / 2); ctx.stroke();
+    UI.fit(ctx, '🔄 Atualizar o jogo', x + w / 2, y + h * 0.5, w - h * 0.5, h * 0.38, '#1c1230', 'bold', 'center');
+    UI.fit(ctx, 'tem versão nova', x + w / 2, y + h * 0.84, w - h * 0.5, h * 0.24, '#5a4210', 'bold', 'center');
+    ctx.restore();
+    Toque.zone(x - 6, y - 6, w + 12, h + 12, () => { Audio2.sfx.select(); location.reload(); });
+  }
+
   function go() {
     Audio2.sfx.select();
     if (ask) {
@@ -25,7 +56,9 @@ const Instalar = (() => {
   }
 
   function draw(ctx, W, H) {
-    if (!can()) return;
+    const s0 = Math.min(W, H);
+    if (!can()) { if (nova) drawNova(ctx, W, H, s0 * 0.025); return; }
+    if (nova) drawNova(ctx, W, H, s0 * 0.025 + Math.max(26, s0 * 0.06) + s0 * 0.02); // abaixo do "Instalar"
     const s = Math.min(W, H), h = Math.max(26, s * 0.06), w = h * 3.9, x = s * 0.025, y = s * 0.025;
     ctx.save();
     ctx.fillStyle = 'rgba(10,8,30,0.55)'; roundRect(ctx, x, y, w, h, h / 2); ctx.fill();
@@ -45,5 +78,5 @@ const Instalar = (() => {
       Toque.zone(bx, by, bw, bh, () => { tipT = -1e9; });
     }
   }
-  return { draw, get available() { return can(); } };
+  return { draw, get available() { return can(); }, get nova() { return nova; }, set nova(v) { nova = !!v; } };
 })();
