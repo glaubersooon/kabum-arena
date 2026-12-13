@@ -3,13 +3,13 @@
 //   a cópia guardada só entra sem internet ou se a resposta demorar mais de 3 segundos.
 // - Com o jogo aberto, o botão "Atualizar o jogo" aparece na tela inicial quando sai versão nova
 //   (js/instalar.js compara com o arquivo versao.txt do site).
-const CACHE = 'kabum-v2';
+const CACHE = 'kabum-v3';
 const FILES = [
   './', 'index.html', 'manifest.json', 'css/style.css',
   'icones/icone-192.png', 'icones/icone-512.png', 'icones/icone-512-mask.png', 'icones/icone-180.png',
   'js/input.js', 'js/audio.js', 'js/characters.js', 'js/humans.js', 'js/arenas.js', 'js/game.js', 'js/ai.js',
   'js/scenery.js', 'js/mounts.js', 'js/render.js', 'js/ui.js', 'js/menus.js', 'js/menus2.js', 'js/menus3.js',
-  'js/toque.js', 'js/online.js', 'js/instalar.js', 'js/main.js',
+  'js/toque.js', 'js/online.js', 'js/instalar.js', 'js/personalizar.js', 'js/main.js',
 ];
 const FIXO = /\.github\.io$/i.test(self.location.hostname);
 const ROOT = new URL('./', self.location).pathname;

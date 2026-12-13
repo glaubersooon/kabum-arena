@@ -37,6 +37,10 @@
   #btnEntrar { width: min(320px, 90vw); padding: 14px; font-size: 22px; font-weight: 900; border: 0; border-radius: 16px; color: #2a1400;
     background: linear-gradient(#ffe27a, #ffb02e); box-shadow: 0 5px 0 #b36b00; }
   #btnEntrar:active { transform: translateY(3px); box-shadow: 0 2px 0 #b36b00; }
+  #desfile { position: absolute; left: 0; bottom: 0; width: 100%; height: 20vh; pointer-events: none; }
+  @media (max-height: 520px) { #desfile { display: none; } }
+  #entrar h1 { animation: pula 2.4s ease-in-out infinite; }
+  @keyframes pula { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-6px) rotate(2deg); } }
   #msg { min-height: 22px; color: #ff9ab0; font-weight: 700; text-align: center; max-width: 90vw; }
   /* ---------- controle ---------- */
   #controle { position: absolute; inset: 0; }
@@ -116,6 +120,21 @@
     body.vendo #bStart { left: 22vmin; bottom: auto; top: 40px; transform: translateX(-50%); }
     body.vendo #bStart.on { transform: translateX(-50%) translateY(3px); }
   }
+
+  /* botões com "altura": borda escura embaixo, brilho em cima; afundam ao tocar */
+  #dpad .seta { width: 31%; height: 31%; border-radius: 22%; background: linear-gradient(180deg, #8a80f0 0%, #5a4fd0 45%, #4136a8 100%);
+    box-shadow: 0 7px 0 #221a6a, 0 10px 12px rgba(0,0,0,.35), inset 0 3px 0 rgba(255,255,255,.35), inset 0 -4px 0 rgba(0,0,0,.18); text-shadow: 0 2px 0 rgba(0,0,0,.45); transition: transform .05s, box-shadow .05s; }
+  #dpad .seta.on { background: linear-gradient(180deg, #fff08a, #ffc23a 50%, #f09a10); color: #3a1c00; text-shadow: none; transform: translateY(6px); box-shadow: 0 1px 0 #9a5a00, inset 0 3px 6px rgba(0,0,0,.25); }
+  #up { left: 34.5% !important; top: 0 !important; } #down { left: 34.5% !important; bottom: 0 !important; } #left { left: 0 !important; top: 34.5% !important; } #right { right: 0 !important; top: 34.5% !important; }
+  .bt { transition: transform .05s, box-shadow .05s, filter .05s; text-shadow: 0 2px 0 rgba(0,0,0,.4); }
+  .bt.on { transform: translateY(7px); filter: brightness(1.15); }
+  #bA { background: radial-gradient(circle at 35% 28%, #b4ffbe 0, #52e06a 30%, #1fae3c 70%, #168a2e 100%); box-shadow: 0 8px 0 #0c5a1e, 0 12px 14px rgba(0,0,0,.4), inset 0 4px 0 rgba(255,255,255,.4); }
+  #bB { background: radial-gradient(circle at 35% 28%, #ffc0c8 0, #ff6a80 32%, #d2263f 72%, #a8182e 100%); box-shadow: 0 7px 0 #6a0c1a, 0 10px 12px rgba(0,0,0,.4), inset 0 3px 0 rgba(255,255,255,.4); }
+  #bL { background: radial-gradient(circle at 35% 28%, #c8eeff 0, #6ac4ff 32%, #2a7fd0 72%, #1d62a8 100%); box-shadow: 0 7px 0 #0e3a6a, 0 10px 12px rgba(0,0,0,.4), inset 0 3px 0 rgba(255,255,255,.4); }
+  #bA.on, #bB.on, #bL.on { box-shadow: 0 1px 0 rgba(0,0,0,.5), inset 0 4px 8px rgba(0,0,0,.25); }
+  #bStart { background: linear-gradient(180deg, #6a62c8, #3b3480); box-shadow: 0 5px 0 #1c1650, inset 0 2px 0 rgba(255,255,255,.3); }
+  #bStart.on { transform: translateX(-50%) translateY(5px); box-shadow: inset 0 3px 6px rgba(0,0,0,.3); }
+  #dpad .c { left: 39%; top: 39%; width: 22%; height: 22%; border-radius: 50%; box-shadow: inset 0 2px 4px rgba(0,0,0,.5); }
 </style>
 </head>
 <body>
@@ -126,6 +145,7 @@
   <label>Seu nome<input id="nome" maxlength="12" autocomplete="off" spellcheck="false"></label>
   <button id="btnEntrar">ENTRAR</button>
   <div id="msg"></div>
+  <canvas id="desfile" aria-hidden="true"></canvas>
 </div>
 
 <div id="controle" class="hide">
@@ -160,6 +180,32 @@
 <script src="js/render.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/espelho.js"></script>
+<script src="js/personalizar.js"></script>
+<script>
+// tela de entrada: os personagens desfilando embaixo (para quando o celular ainda não entrou na sala)
+(() => {
+  const cv = document.getElementById('desfile'), c = cv.getContext('2d'), box = document.getElementById('entrar');
+  function quadro(ms) {
+    if (!box.classList.contains('hide') && cv.clientWidth) {
+      const dpr = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
+      if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+      c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+      const t = ms / 1000, sz = Math.min(H * 0.62, 70), n = CHARACTERS.length, span = n * sz * 0.95;
+      const fy = H * 0.72;
+      const g = c.createLinearGradient(0, fy, 0, H); g.addColorStop(0, 'rgba(255,255,255,0.08)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g; c.fillRect(0, fy, W, H - fy);
+      CHARACTERS.forEach((ch, i) => {
+        const x = ((i / n) * span + t * 38) % span - sz * 0.6;
+        if (x < -sz || x > W + sz) return;
+        const hop = Math.max(0, Math.sin(t * 5 - i * 0.9)) * sz * 0.08;
+        drawCharacter(c, ch, x, fy - sz * 0.05 - hop, sz, { t: t + i, moving: true, dir: 'right' });
+      });
+    }
+    requestAnimationFrame(quadro);
+  }
+  requestAnimationFrame(quadro);
+})();
+</script>
 <script>
 (() => {
   const NUVEM = 'wss://kabum-arena.kabumjogo.workers.dev'; // central das salas (nuvem/worker.js)
