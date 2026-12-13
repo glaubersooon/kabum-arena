@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1a1240">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>KABUM! Controle</title>
+<!-- prévia com imagem ao compartilhar o link da sala (WhatsApp etc.) -->
+<meta name="description" content="Vem jogar KABUM! Arena comigo! Abra o link e seu celular vira o controle.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="KABUM! Arena">
+<meta property="og:title" content="KABUM! Arena: entre na sala">
+<meta property="og:description" content="Vem jogar comigo! Abra o link e seu celular vira o controle.">
+<meta property="og:image" content="https://glaubersooon.github.io/kabum-arena/icones/capa.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1240; color: #fff;
+    font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
+  body { background: radial-gradient(circle at 30% 20%, #4b2a9a, #1a1240 60%, #0d0824); }
+  .hide { display: none !important; }
+  /* ---------- tela de entrar ---------- */
+  #entrar { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 20px; touch-action: auto; }
+  #entrar h1 { margin: 0; font-size: 46px; font-weight: 900; color: #ffd23a; letter-spacing: 1px;
+    text-shadow: 0 4px 0 #b3540f, 0 7px 12px rgba(0,0,0,.5); }
+  #entrar .sub { margin-top: -8px; color: #cfd3ff; font-weight: 700; letter-spacing: 6px; font-size: 13px; }
+  #entrar label { font-size: 14px; color: #cfd3ff; font-weight: 700; width: min(320px, 90vw); }
+  #entrar input { display: block; width: 100%; margin-top: 4px; padding: 12px 14px; font-size: 22px; font-weight: 800; border-radius: 14px;
+    border: 3px solid #6b5bd6; background: #120c30; color: #fff; outline: none; text-align: center; }
+  #entrar input:focus { border-color: #ffd23a; }
+  #codigo { text-transform: uppercase; letter-spacing: 10px; }
+  #btnEntrar { width: min(320px, 90vw); padding: 14px; font-size: 22px; font-weight: 900; border: 0; border-radius: 16px; color: #2a1400;
+    background: linear-gradient(#ffe27a, #ffb02e); box-shadow: 0 5px 0 #b36b00; }
+  #btnEntrar:active { transform: translateY(3px); box-shadow: 0 2px 0 #b36b00; }
+  #msg { min-height: 22px; color: #ff9ab0; font-weight: 700; text-align: center; max-width: 90vw; }
+  /* ---------- controle ---------- */
+  #controle { position: absolute; inset: 0; }
+  #topo { position: absolute; left: 0; right: 0; top: 0; height: 54px; display: flex; align-items: center; justify-content: center; gap: 10px;
+    padding: 0 12px; background: rgba(0,0,0,.35); border-bottom: 4px solid var(--cor, #6b5bd6); font-weight: 800; }
+  #topo .slot { padding: 4px 10px; border-radius: 10px; background: var(--cor, #6b5bd6); color: #12102a; font-weight: 900; }
+  #topo .nome { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #topo .info { color: #cfd3ff; font-size: 13px; font-weight: 700; white-space: nowrap; }
+  #status { position: absolute; left: 0; right: 0; top: 58px; text-align: center; font-size: 13px; color: #cfd3ff; font-weight: 700; }
+  #dpad { position: absolute; left: 4vmin; bottom: 6vmin; width: 46vmin; height: 46vmin; max-width: 300px; max-height: 300px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,.08), rgba(255,255,255,.02)); }
+  #dpad .seta { position: absolute; width: 34%; height: 34%; border-radius: 18%; background: linear-gradient(#3b3480, #241d5c);
+    box-shadow: 0 5px 0 #130e36, inset 0 2px 0 rgba(255,255,255,.2); display: flex; align-items: center; justify-content: center; font-size: 6vmin; color: #cfd3ff; }
+  #dpad .seta.on { background: linear-gradient(#ffe27a, #ffb02e); color: #2a1400; transform: translateY(3px); box-shadow: 0 2px 0 #b36b00; }
+  #dpad .c { position: absolute; left: 33%; top: 33%; width: 34%; height: 34%; background: #241d5c; border-radius: 12%; }
+  #up { left: 33%; top: 0; } #down { left: 33%; bottom: 0; } #left { left: 0; top: 33%; } #right { right: 0; top: 33%; }
+  .bt { position: absolute; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-direction: column;
+    font-weight: 900; color: #fff; box-shadow: 0 6px 0 rgba(0,0,0,.45), inset 0 3px 0 rgba(255,255,255,.3); line-height: 1; }
+  .bt small { font-size: 2.6vmin; font-weight: 800; opacity: .9; margin-top: 2px; }
+  .bt.on { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0,0,0,.45); filter: brightness(1.25); }
+  #bA { right: 6vmin; bottom: 8vmin; width: 27vmin; height: 27vmin; max-width: 170px; max-height: 170px; font-size: 9vmin; background: radial-gradient(circle at 35% 30%, #7dff8f, #1fae3c); }
+  #bB { right: 34vmin; bottom: 4vmin; width: 17vmin; height: 17vmin; max-width: 110px; max-height: 110px; font-size: 6vmin; background: radial-gradient(circle at 35% 30%, #ff8a9a, #d2263f); }
+  #bL { right: 33vmin; bottom: 24vmin; width: 17vmin; height: 17vmin; max-width: 110px; max-height: 110px; font-size: 4.5vmin; background: radial-gradient(circle at 35% 30%, #8ad8ff, #2a7fd0); }
+  .bt svg { pointer-events: none; }
+  /* A: desenho de bomba com a letra no meio */
+  #bA .bomba { position: relative; width: 66%; aspect-ratio: 1; margin-top: -4%; pointer-events: none; }
+  #bA .bomba svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 2px 0 rgba(0,0,0,.35)); }
+  #bA .bomba span { position: absolute; left: 46%; top: 58%; transform: translate(-50%, -50%); font-size: .8em; color: #fff; text-shadow: 0 2px 0 #000; }
+  #bA .faisca { transform-origin: 88px 13px; animation: faisca .5s ease-in-out infinite alternate; }
+  @keyframes faisca { from { transform: scale(.75) rotate(-10deg); opacity: .8; } to { transform: scale(1.15) rotate(12deg); opacity: 1; } }
+  /* B: seta de voltar ao lado da letra */
+  #bB .linha { display: flex; align-items: center; gap: .08em; pointer-events: none; }
+  #bB .linha svg { width: .7em; height: .7em; }
+  #bStart { left: 50%; transform: translateX(-50%); bottom: 4vmin; width: 22vmin; height: 9vmin; border-radius: 99px; font-size: 3.4vmin; background: #3b3480; }
+  #bStart.on { transform: translateX(-50%) translateY(3px); }
+  /* ---------- partida na tela do celular ---------- */
+  #tela { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none; }
+  #btnTela { margin-left: 4px; padding: 4px 9px; border-radius: 10px; border: 2px solid #6b5bd6; background: rgba(0,0,0,.3); color: #9a94c8;
+    font: 800 13px 'Segoe UI', system-ui, sans-serif; white-space: nowrap; }
+  #btnTela.ligada { border-color: #ffd23a; color: #ffd23a; background: rgba(255,210,58,.12); }
+  body.vendo #tela { display: block; }
+  body.vendo #topo { height: 40px; background: rgba(8,6,22,.85); border-bottom-width: 3px; z-index: 2; }
+  body.vendo #topo .nome { font-size: 15px; }
+  body.vendo #status { display: none; }
+  body.vendo #dpad, body.vendo .bt { opacity: .6; }
+  body.vendo #dpad.ativo, body.vendo .bt.on { opacity: .9; }
+  body.vendo #bStart { width: 16vmin; height: 7vmin; bottom: 2vmin; font-size: 2.8vmin; }
+  #girar { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 30px;
+    background: rgba(10,6,30,.92); font-size: 20px; font-weight: 800; z-index: 5; }
+  @media (orientation: portrait) {
+    #dpad { width: 58vmin; height: 58vmin; left: 50%; transform: translateX(-50%); bottom: auto; top: 90px; }
+    #bA { width: 34vmin; height: 34vmin; right: 8vmin; bottom: 12vmin; }
+    #bB { width: 22vmin; height: 22vmin; right: auto; left: 8vmin; bottom: 8vmin; }
+    #bL { width: 22vmin; height: 22vmin; right: auto; left: 34vmin; bottom: 22vmin; font-size: 5vmin; }
+    #bStart { bottom: auto; top: calc(100px + 60vmin); width: 30vmin; height: 11vmin; font-size: 4.5vmin; }
+    .bt small { font-size: 3.4vmin; }
+    /* em pé vendo a partida: jogo em cima, controles juntos embaixo */
+    body.vendo #dpad { top: auto; bottom: 4vmin; left: 4vmin; transform: none; width: 42vmin; height: 42vmin; opacity: 1; }
+    body.vendo .bt { opacity: 1; }
+    body.vendo #bA { width: 28vmin; height: 28vmin; left: auto; right: 5vmin; bottom: 11vmin; }
+    body.vendo #bB { width: 18vmin; height: 18vmin; left: auto; right: 34vmin; bottom: 3vmin; }
+    body.vendo #bL { width: 18vmin; height: 18vmin; left: auto; right: 34vmin; bottom: 24vmin; font-size: 4.5vmin; }
+    body.vendo #bStart { top: auto; bottom: 50vmin; width: 22vmin; height: 8vmin; font-size: 3.6vmin; }
+    /* arena larga (TV) com o celular em pé: sugere virar de lado */
+    body.vendo.largo #virar { display: block; }
+  }
+  #virar { display: none; position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(62vw + 6px); z-index: 2; pointer-events: none;
+    padding: 5px 12px; border-radius: 99px; background: rgba(8,6,22,.8); border: 2px solid #ffd23a; color: #ffd23a; font-size: 13px; font-weight: 800; white-space: nowrap; }
+  @media (orientation: landscape) {
+    /* deitado vendo a partida: botões menores nas laterais e a arena livre no meio */
+    body.vendo #topo { height: 32px; }
+    body.vendo #dpad { left: 2vmin; bottom: 4vmin; width: 40vmin; height: 40vmin; opacity: .85; }
+    body.vendo .bt { opacity: .85; }
+    body.vendo #bA { right: 3vmin; bottom: 5vmin; width: 25vmin; height: 25vmin; font-size: 8vmin; }
+    body.vendo #bL { right: 7vmin; bottom: 33vmin; width: 16vmin; height: 16vmin; font-size: 4vmin; }
+    body.vendo #bB { right: 7vmin; bottom: 52vmin; width: 16vmin; height: 16vmin; font-size: 5vmin; }
+    body.vendo #bStart { left: 22vmin; bottom: auto; top: 40px; transform: translateX(-50%); }
+    body.vendo #bStart.on { transform: translateX(-50%) translateY(3px); }
+  }
+</style>
+</head>
+<body>
+<div id="entrar">
+  <h1>KABUM!</h1>
+  <div class="sub">CONTROLE</div>
+  <label>Código da sala (aparece na TV)<input id="codigo" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+  <label>Seu nome<input id="nome" maxlength="12" autocomplete="off" spellcheck="false"></label>
+  <button id="btnEntrar">ENTRAR</button>
+  <div id="msg"></div>
+</div>
+
+<div id="controle" class="hide">
+  <canvas id="tela"></canvas>
+  <div id="topo"><span class="slot" id="slot">...</span><span class="nome" id="quem"></span><span class="info" id="sala"></span><button id="btnTela" type="button">📺 Tela</button></div>
+  <div id="status">Na TV, aperte A para entrar na partida</div>
+  <div id="virar">↻ Vire o celular de lado para ver o jogo maior</div>
+  <div id="dpad"><div class="c"></div>
+    <div class="seta" id="up">▲</div><div class="seta" id="down">▼</div><div class="seta" id="left">◀</div><div class="seta" id="right">▶</div>
+  </div>
+  <div class="bt" id="bL">L/R<small>especial</small></div>
+  <div class="bt" id="bB"><div class="linha"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M78 84 V52 a20 20 0 0 0 -20 -20 H26" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M42 12 L20 32 L42 52" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></svg><span>B</span></div><small>voltar</small></div>
+  <div class="bt" id="bA"><div class="bomba"><svg viewBox="0 0 100 100" aria-hidden="true">
+      <defs><radialGradient id="corpo" cx="35%" cy="32%" r="75%"><stop offset="0" stop-color="#5d5878"/><stop offset=".45" stop-color="#2a2640"/><stop offset="1" stop-color="#0d0b18"/></radialGradient></defs>
+      <path d="M66 22 q8 -14 20 -10" fill="none" stroke="#8a6a3a" stroke-width="4.5" stroke-linecap="round"/>
+      <rect x="56" y="19" width="18" height="14" rx="3" transform="rotate(40 65 26)" fill="#4a4560" stroke="#0d0b18" stroke-width="2"/>
+      <circle cx="46" cy="58" r="36" fill="url(#corpo)" stroke="#0d0b18" stroke-width="2.5"/>
+      <ellipse cx="32" cy="42" rx="9" ry="6" transform="rotate(-35 32 42)" fill="rgba(255,255,255,.35)"/>
+      <g class="faisca"><path d="M87 6 l3 7 7 -2 -4 6 6 5 -8 0 -1 8 -4 -7 -7 3 3 -7 -6 -5 8 -1z" fill="#ffd23a"/><circle cx="88" cy="13" r="3.5" fill="#fff6c0"/></g>
+    </svg><span>A</span></div><small>bomba</small></div>
+  <div class="bt" id="bStart">START</div>
+</div>
+
+<!-- desenho da partida (os mesmos arquivos do jogo, para a arena aparecer no celular) -->
+<script>window.KABUM_LITE = true; // celular vendo o jogo: desenho mais leve (sem sombras borradas, brilhos parados)</script>
+<script src="js/characters.js"></script>
+<script src="js/humans.js"></script>
+<script src="js/arenas.js"></script>
+<script src="js/game.js"></script>
+<script src="js/scenery.js"></script>
+<script src="js/mounts.js"></script>
+<script src="js/render.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/espelho.js"></script>
+<script>
+(() => {
+  const NUVEM = 'wss://kabum-arena.kabumjogo.workers.dev'; // central das salas (nuvem/worker.js)
+  const $ = id => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const codigo = $('codigo'), nome = $('nome'), msg = $('msg');
+  // ?novo=1: veio do botão "Entrar com código" — campo vazio para digitar o código da outra tela
+  const novo = params.has('novo');
+  codigo.value = novo ? '' : (params.get('s') || localStorage.getItem('kabum-sala') || '').toUpperCase();
+  if (novo) setTimeout(() => codigo.focus(), 300);
+  nome.value = localStorage.getItem('kabum-nome') || '';
+  // chave fixa deste celular: se a conexão cair, volta para a mesma vaga
+  let chave = localStorage.getItem('kabum-chave');
+  if (!chave) { chave = Math.random().toString(36).slice(2, 8); localStorage.setItem('kabum-chave', chave); }
+  if (codigo.value && !nome.value) setTimeout(() => nome.focus(), 300);
+
+  let ws = null, sala = '', ligado = false, saiu = false, tentar = null;
+  const BIT = { up: 1, down: 2, left: 4, right: 8, A: 16, B: 32, L: 64, START: 128 };
+  let bits = 0, enviado = -1, alt = [0, 0];
+
+  function conectar() {
+    clearTimeout(tentar);
+    const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    // no site fixo (GitHub Pages) a sala fica na central da Cloudflare; no computador, no próprio servidor
+    // (para testar de outro endereço: ?nuvem=1 ou ?nuvem=ws://127.0.0.1:8787)
+    const pNuvem = params.get('nuvem') || '', naNuvem = /\.github\.io$/i.test(location.hostname) || !!pNuvem;
+    const central = /^wss?:\/\//.test(pNuvem) ? pNuvem : NUVEM;
+    ws = new WebSocket((naNuvem ? central : proto + location.host) + '/ws?room=' + encodeURIComponent(sala));
+    ws.onopen = () => { ws.send(JSON.stringify({ hello: 1, k: chave, n: nome.value.trim() || 'Celular' })); };
+    ws.onmessage = e => {
+      let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+      if (m.t === 'err') { saiu = true; voltar(m.msg); }
+      else if (m.t === 'v') { if (verTela) Espelho.receive(m); }
+      else if (m.t === 'img') { if (verTela) Espelho.picture(m); }
+      else if (m.t === 'ok') { ligado = true; mostrarControle(); enviar(true); pedirTela(); }
+      else if (m.t === 'you') atualizar(m);
+      else if (m.t === 'buzz' && navigator.vibrate) navigator.vibrate(m.ms || 60);
+      else if (m.t === 'bye') { saiu = true; voltar('A TV fechou a sala.'); }
+    };
+    ws.onclose = () => {
+      ligado = false;
+      if (saiu) return;
+      $('status').textContent = 'Sem conexão... tentando de novo';
+      tentar = setTimeout(conectar, 1500);
+    };
+  }
+  function voltar(texto) {
+    $('controle').classList.add('hide'); $('entrar').classList.remove('hide');
+    msg.textContent = texto || '';
+    try { ws && ws.close(); } catch (_) {}
+  }
+  function mostrarControle() {
+    $('entrar').classList.add('hide'); $('controle').classList.remove('hide');
+    $('sala').textContent = 'Sala ' + sala;
+    $('quem').textContent = nome.value.trim() || 'Celular';
+  }
+  function atualizar(m) {
+    document.body.style.setProperty('--cor', m.color || '#6b5bd6');
+    $('slot').textContent = m.slot >= 0 ? 'J' + (m.slot + 1) : '...';
+    $('quem').textContent = m.ch ? (nome.value.trim() || 'Celular') + ' · ' + m.ch : (nome.value.trim() || 'Celular');
+    $('status').textContent = m.text || '';
+  }
+  $('btnEntrar').onclick = () => {
+    sala = codigo.value.trim().toUpperCase();
+    if (!/^[A-Z]{4}$/.test(sala)) { msg.textContent = 'O código tem 4 letras (está na TV).'; return; }
+    localStorage.setItem('kabum-sala', sala); localStorage.setItem('kabum-nome', nome.value.trim());
+    msg.textContent = 'Entrando...'; saiu = false;
+    telaCheia();
+    conectar();
+  };
+  [codigo, nome].forEach(el => el.addEventListener('keydown', e => { if (e.key === 'Enter') $('btnEntrar').click(); }));
+
+  function telaCheia() {
+    const d = document.documentElement;
+    try { const p = d.requestFullscreen ? d.requestFullscreen() : d.webkitRequestFullscreen && d.webkitRequestFullscreen(); if (p && p.then) p.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {}); } catch (_) {}
+  }
+
+  // ---------- envio do estado dos botões ----------
+  function enviar(force) {
+    if (!ws || ws.readyState !== 1) return;
+    const key = bits * 16 + (alt[0] + 1) * 4 + (alt[1] + 1);
+    if (!force && key === enviado) return;
+    enviado = key;
+    ws.send(JSON.stringify({ s: bits, ax: alt[0], ay: alt[1] }));
+  }
+  setInterval(() => enviar(true), 1000); // sinal de vida
+
+  // ---------- partida na tela do celular ----------
+  // padrão: ligada quando aberto pelo link da internet (amigo longe), desligada na rede de casa (todo mundo vê a TV)
+  const salvo = localStorage.getItem('kabum-tela');
+  let verTela = salvo !== null ? salvo === '1' : location.protocol === 'https:';
+  function pedirTela() { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ v: verTela ? 1 : 0 })); }
+  function marcarBotao() { $('btnTela').classList.toggle('ligada', verTela); $('btnTela').textContent = verTela ? '📺 Tela ligada' : '📺 Ver jogo aqui'; }
+  marcarBotao();
+  $('btnTela').addEventListener('click', () => {
+    verTela = !verTela; localStorage.setItem('kabum-tela', verTela ? '1' : '0');
+    if (!verTela) Espelho.clear();
+    marcarBotao(); pedirTela();
+  });
+  setInterval(pedirTela, 5000); // se o jogo for reaberto no computador, ele fica sabendo de novo
+  Espelho.init($('tela'), (W, H) => {
+    // arena larga (formato de TV) com o celular em pé fica pequena: aviso para virar de lado
+    document.body.classList.toggle('largo', H > W && COLS > ROWS * 1.3);
+    if (H > W) { const topo = 40, ctrl = W * 0.62; return { x: 0, y: topo, w: W, h: Math.max(100, H - topo - ctrl) }; } // em pé
+    // deitado: a arena fica entre as duas colunas de botões (sem botão por cima do jogo)
+    const topo = 32, mx = Math.min(W * 0.28, H * 0.34);
+    return { x: mx, y: topo, w: W - mx * 2, h: H - topo };
+  }, on => document.body.classList.toggle('vendo', on));
+
+  // ---------- direcional: arrasta o dedo como um analógico ----------
+  const dpad = $('dpad'), setas = { up: $('up'), down: $('down'), left: $('left'), right: $('right') };
+  let dedoPad = null;
+  function lerPad(e) {
+    const r = dpad.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const x = (e.clientX - cx) / (r.width / 2), y = (e.clientY - cy) / (r.height / 2), mag = Math.hypot(x, y);
+    let d = 0; alt = [0, 0];
+    if (mag > 0.22) {
+      if (Math.abs(x) >= Math.abs(y)) { d = x < 0 ? BIT.left : BIT.right; if (Math.abs(y) / mag > 0.38) alt = [0, Math.sign(y)]; }
+      else { d = y < 0 ? BIT.up : BIT.down; if (Math.abs(x) / mag > 0.38) alt = [Math.sign(x), 0]; }
+    }
+    definirPad(d);
+  }
+  function definirPad(d) {
+    const antes = bits & 15;
+    bits = (bits & ~15) | d;
+    for (const k in setas) setas[k].classList.toggle('on', !!(d & BIT[k]));
+    if (d && d !== antes && navigator.vibrate) navigator.vibrate(8);
+    enviar();
+  }
+  dpad.addEventListener('pointerdown', e => { e.preventDefault(); dedoPad = e.pointerId; dpad.classList.add('ativo'); try { dpad.setPointerCapture(e.pointerId); } catch (_) {} lerPad(e); });
+  dpad.addEventListener('pointermove', e => { if (e.pointerId === dedoPad) lerPad(e); });
+  const soltarPad = e => { if (e.pointerId !== dedoPad) return; dedoPad = null; dpad.classList.remove('ativo'); alt = [0, 0]; definirPad(0); };
+  dpad.addEventListener('pointerup', soltarPad); dpad.addEventListener('pointercancel', soltarPad);
+
+  // ---------- botões ----------
+  for (const [id, bit] of [['bA', BIT.A], ['bB', BIT.B], ['bL', BIT.L], ['bStart', BIT.START]]) {
+    const el = $(id); const dedos = new Set();
+    const solta = e => { if (!dedos.delete(e.pointerId)) return; if (!dedos.size) { bits &= ~bit; el.classList.remove('on'); enviar(); } };
+    el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) {} dedos.add(e.pointerId); bits |= bit; el.classList.add('on'); if (navigator.vibrate) navigator.vibrate(12); enviar(); });
+    el.addEventListener('pointerup', solta); el.addEventListener('pointercancel', solta);
+  }
+  document.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { bits = 0; enviar(); } });
+})();
+</script>
+</body>
+</html>
