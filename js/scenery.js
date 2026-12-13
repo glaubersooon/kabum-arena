@@ -382,7 +382,8 @@ const Scenery = (() => {
     for (let j = 1; j < ROWS - 1; j += ex) { const y = L.oy + (j + 0.5) * ts; out.push([L.ox - m / 2, y, 3], [L.ox + COLS * ts + m / 2, y, 1]); }
     return out;
   }
-  function cornerSpots(L, m) { const [x, y, w, h] = ringBox(L, m); return [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]; }
+  // (sem enfeites nos cantos da moldura: pedido do dono)
+  function cornerSpots() { return []; }
   function frameBand(c, L, st) {
     const ts = L.ts, m = ts * (st.m || 0.34), [x, y, w, h] = ringBox(L, m), r = ts * 0.45;
     c.fillStyle = 'rgba(0,0,0,0.32)'; roundRect(c, x + ts * 0.1, y + ts * 0.16, w, h, r); c.fill(); // sombra para baixo-direita
@@ -1117,7 +1118,7 @@ const Scenery = (() => {
   // part: 'base' = só o bloco; 'glow' = só o brilho; nada = os dois
   const hasGlow = (A, kind) => kind === 'h' ? A.id === 'vulcao' : (A.id === 'vulcao' || A.id === 'neon' || A.id === 'castelo');
   function hard(ctx, A, X, Y, ts, x, y, t, part) {
-    const v = Math.floor(rnd(x * 7 + y * 13) * 4), m = wallMask(x, y);
+    const v = Math.floor(rnd(x * 7 + y * 13) * 4), m = -1; // borda com o mesmo bloco dos pilares (aparência de antes)
     if (part !== 'glow') ctx.drawImage(sprite(`h:${A.id}:${ts}:${v}:${m}:${dpr}`, ts, ts * 1.35, c => hardSprite(c, A, ts, v, m)), X, Y - ts * OY, ts, ts * 1.35);
     if (part !== 'base' && m < 0 && A.id === 'vulcao') { // (a muralha da borda não tem rachadura acesa: menos desenho por quadro)
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45 + 0.4 * Math.sin(t * 2 + x * 0.7 + y * 1.3);

@@ -6,7 +6,7 @@ const Render = (() => {
   const sideHud = (W, H) => typeof Toque !== 'undefined' && Toque.active && W > H;
   // celular em pé: cartões em 2 colunas acima da arena (sobra altura, falta largura)
   const stackHud = (W, H) => typeof Toque !== 'undefined' && Toque.active && W <= H;
-  const stackDims = (W, nSlots) => { const gap = 5, clockH = 30, ch = Math.min(56, W * 0.15), rows = Math.ceil(nSlots / 2); return { gap, clockH, ch, rows, cardW: (W - gap * 3) / 2, h: gap * 2 + clockH + rows * (ch + gap) }; };
+  const stackDims = (W, nSlots) => { const gap = 4, clockH = 24, ch = Math.min(46, W * 0.125), rows = Math.ceil(nSlots / 2); return { gap, clockH, ch, rows, cardW: (W - gap * 3) / 2, h: gap * 2 + clockH + rows * (ch + gap) }; };
   function layout(W, H, g) {
     const nSlots = g ? Math.max(...g.players.map(p => p.slot)) + 1 : 4;
     const hud = sideHud(W, H) ? 0 : stackHud(W, H) ? stackDims(W, nSlots).h : Math.max(78, H * 0.13);
