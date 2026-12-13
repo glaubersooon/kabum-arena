@@ -13,31 +13,27 @@ const Toque = (() => {
   const CSS = `
   #toque { position: fixed; inset: 0; pointer-events: none; z-index: 5; font-family: "Segoe UI", system-ui, sans-serif; -webkit-user-select: none; user-select: none; touch-action: none; }
   #toque > * { pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
-  /* direcional em cruz, numa peça só (como num controle de videogame), cinza-grafite fosco */
-  #tq-dpad { position: absolute; filter: drop-shadow(0 5px 0 rgba(0,0,0,.4)) drop-shadow(0 8px 10px rgba(0,0,0,.25)); }
-  #tq-dpad .seta, #tq-dpad .c { position: absolute; width: 34%; height: 34%; background: linear-gradient(180deg, #4a4e68, #2b2e44); }
-  #tq-dpad .seta { display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,.55); box-shadow: inset 0 2px 0 rgba(255,255,255,.14);
-    transition: background .06s, color .06s, transform .06s; }
-  #tq-dpad .seta.on { background: linear-gradient(180deg, #ffd65a, #f2a019); color: #4a2400; box-shadow: inset 0 3px 8px rgba(0,0,0,.35); }
-  #tq-up { left: 33%; top: 0; border-radius: 22% 22% 0 0; } #tq-up.on { transform: translateY(2px); }
-  #tq-down { left: 33%; bottom: 0; border-radius: 0 0 22% 22%; } #tq-down.on { transform: translateY(-2px); }
-  #tq-left { left: 0; top: 33%; border-radius: 22% 0 0 22%; } #tq-left.on { transform: translateX(2px); }
-  #tq-right { right: 0; top: 33%; border-radius: 0 22% 22% 0; } #tq-right.on { transform: translateX(-2px); }
-  #tq-dpad .c { left: 33%; top: 33%; background: radial-gradient(circle, #23253a 0 34%, rgba(0,0,0,0) 37%), linear-gradient(180deg, #44486a, #2f3248); }
-  /* botões de ação: vidro escuro com anel colorido; ao tocar, enchem de cor, brilham e encolhem um pouco */
+  /* direcional: quatro teclas separadas, cinza-grafite fosco; a tecla apertada fica amarela e afunda */
+  #tq-dpad { position: absolute; }
+  #tq-dpad .seta { position: absolute; width: 31%; height: 31%; border-radius: 24%; display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,.6);
+    background: linear-gradient(180deg, #4e5270, #2b2e44); box-shadow: 0 5px 0 #181a28, 0 8px 10px rgba(0,0,0,.3), inset 0 2px 0 rgba(255,255,255,.16);
+    transition: background .06s, color .06s, transform .06s, box-shadow .06s; }
+  #tq-dpad .seta.on { background: linear-gradient(180deg, #ffd65a, #f2a019); color: #4a2400; transform: translateY(4px); box-shadow: 0 1px 0 #8a5200, inset 0 3px 8px rgba(0,0,0,.3); }
+  #tq-dpad .c { position: absolute; left: 39%; top: 39%; width: 22%; height: 22%; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #3a3d56, #202235); box-shadow: inset 0 2px 4px rgba(0,0,0,.5); }
+  #tq-up { left: 34.5%; top: 0; } #tq-down { left: 34.5%; bottom: 0; } #tq-left { left: 0; top: 34.5%; } #tq-right { right: 0; top: 34.5%; }
+  /* botões de ação: o mesmo acabamento fosco, mas redondos e coloridos; ao tocar, afundam */
   #toque .bt { position: absolute; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-direction: column; font-weight: 900; color: #fff;
-    line-height: 1; background: rgba(16,14,36,.55); border-width: .55vmin; border-style: solid; box-shadow: 0 4px 10px rgba(0,0,0,.35), inset 0 0 0 2px rgba(0,0,0,.25);
-    text-shadow: 0 2px 3px rgba(0,0,0,.5); transition: transform .07s, background .07s, box-shadow .07s; }
+    line-height: 1; text-shadow: 0 2px 2px rgba(0,0,0,.35); transition: transform .06s, box-shadow .06s, filter .06s; }
   #toque .bt small { font-size: .32em; font-weight: 800; margin-top: 2px; opacity: .9; }
-  #toque .bt.on { transform: scale(.9); }
-  #toque #tq-A { border-color: #5df07a; box-shadow: 0 4px 10px rgba(0,0,0,.35), inset 0 0 16px rgba(93,240,122,.45); }
-  #toque #tq-A.on { background: rgba(46,200,84,.9); box-shadow: 0 0 22px rgba(93,240,122,.9); }
-  #toque #tq-B { border-color: #ff6a80; color: #ffd0d8; box-shadow: 0 4px 10px rgba(0,0,0,.35), inset 0 0 14px rgba(255,106,128,.45); }
-  #toque #tq-B.on { background: rgba(220,50,80,.9); color: #fff; box-shadow: 0 0 20px rgba(255,106,128,.9); }
-  #toque #tq-L { border-color: #6ac4ff; color: #d4eeff; box-shadow: 0 4px 10px rgba(0,0,0,.35), inset 0 0 14px rgba(106,196,255,.45); }
-  #toque #tq-L.on { background: rgba(40,130,220,.9); color: #fff; box-shadow: 0 0 20px rgba(106,196,255,.9); }
-  #toque #tq-S { border-radius: 99px; background: rgba(16,14,36,.55); border: .4vmin solid rgba(255,255,255,.6); color: #fff; box-shadow: 0 3px 8px rgba(0,0,0,.3); }
-  #toque #tq-S.on { background: rgba(255,255,255,.85); color: #1a1440; }
+  #toque .bt.on { transform: translateY(4px); filter: brightness(.92); }
+  #toque #tq-A { background: linear-gradient(180deg, #5ee27a, #23a843); box-shadow: 0 6px 0 #0f5a22, 0 9px 12px rgba(0,0,0,.3), inset 0 3px 0 rgba(255,255,255,.28); }
+  #toque #tq-B { background: linear-gradient(180deg, #ff6f86, #d02a46); box-shadow: 0 5px 0 #6e1022, 0 8px 10px rgba(0,0,0,.3), inset 0 3px 0 rgba(255,255,255,.28); }
+  #toque #tq-L { background: linear-gradient(180deg, #62b8ff, #2b78d0); box-shadow: 0 5px 0 #123c70, 0 8px 10px rgba(0,0,0,.3), inset 0 3px 0 rgba(255,255,255,.28); }
+  #toque #tq-S { border-radius: 99px; background: linear-gradient(180deg, #8b7cf0, #5a46c8); box-shadow: 0 4px 0 #2a1e6e, 0 6px 8px rgba(0,0,0,.3), inset 0 2px 0 rgba(255,255,255,.28); }
+  #toque #tq-A.on { box-shadow: 0 2px 0 #0f5a22, inset 0 3px 8px rgba(0,0,0,.25); }
+  #toque #tq-B.on { box-shadow: 0 1px 0 #6e1022, inset 0 3px 8px rgba(0,0,0,.25); }
+  #toque #tq-L.on { box-shadow: 0 1px 0 #123c70, inset 0 3px 8px rgba(0,0,0,.25); }
+  #toque #tq-S.on { box-shadow: 0 0 0 #2a1e6e, inset 0 3px 6px rgba(0,0,0,.25); }
   #toque svg { pointer-events: none; }
   #toque.menu #tq-L { display: none; }
   #tq-A .bomba { position: relative; width: 66%; aspect-ratio: 1; margin-top: -4%; pointer-events: none; }
@@ -61,7 +57,7 @@ const Toque = (() => {
     #tq-B { right: 30vw; bottom: 3vh; width: 15vw; height: 15vw; font-size: 5.6vw; }
     #tq-L { right: 29vw; bottom: calc(3vh + 19vw); width: 15vw; height: 15vw; font-size: 4.2vw; }
     #tq-S { left: 50%; transform: translateX(-50%); bottom: calc(3vh + 45vw); width: 22vw; height: 7vw; font-size: 3.4vw; }
-    #toque #tq-S.on { transform: translateX(-50%) scale(.92); }
+    #toque #tq-S.on { transform: translateX(-50%) translateY(4px); }
   }`;
 
   const HTML = `
