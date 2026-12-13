@@ -1,10 +1,9 @@
 // Guarda o jogo no aparelho para abrir até sem internet (e sem o computador ligado).
-// - No site fixo (GitHub Pages): abre na hora com a cópia guardada e busca a versão nova por trás;
-//   quando acha versão nova, avisa o jogo, que mostra o botão "Atualizar o jogo" na tela inicial
-//   (sem o toque, a versão nova entra sozinha na próxima vez que o jogo for aberto).
-// - Vindo do computador (JOGAR ONLINE): sempre busca a versão do computador; a cópia guardada
-//   só entra se o computador não responder.
-const CACHE = 'kabum-v1';
+// - Com internet, abre sempre a versão mais nova do site (ou do computador, no JOGAR ONLINE);
+//   a cópia guardada só entra sem internet ou se a resposta demorar mais de 3 segundos.
+// - Com o jogo aberto, o botão "Atualizar o jogo" aparece na tela inicial quando sai versão nova
+//   (js/instalar.js compara com o arquivo versao.txt do site).
+const CACHE = 'kabum-v2';
 const FILES = [
   './', 'index.html', 'manifest.json', 'css/style.css',
   'icones/icone-192.png', 'icones/icone-512.png', 'icones/icone-512-mask.png', 'icones/icone-180.png',
@@ -40,11 +39,18 @@ self.addEventListener('fetch', e => {
     if (req.mode === 'navigate') e.respondWith(fetch(req).catch(() => offline()));
     return;
   }
+  // Com internet: sempre a versão nova do site (espera até 3 s). Sem internet ou muito lenta:
+  // a cópia guardada (e a nova continua baixando por trás para a próxima vez).
   e.respondWith(caches.open(CACHE).then(async c => {
     const saved = await c.match(key);
-    const fresh = fetch(req, { cache: 'no-cache' }).then(r => { if (r.ok) { c.put(key, r.clone()); if (FIXO && saved && changed(saved, r)) tell(); } return r; });
-    if (FIXO && saved) { e.waitUntil(fresh.catch(() => {})); return saved; }
-    try { return await fresh; } catch (err) { return saved || (req.mode === 'navigate' ? offline() : Response.error()); }
+    const fresh = fetch(req, { cache: 'no-cache' }).then(r => { if (r.ok) c.put(key, r.clone()); return r; });
+    if (!saved) { try { return await fresh; } catch (err) { return req.mode === 'navigate' ? offline() : Response.error(); } }
+    e.waitUntil(fresh.catch(() => {}));
+    const late = new Promise(ok => setTimeout(() => ok(null), 3000));
+    const r = await Promise.race([fresh.then(x => x.ok ? x : null, () => null), late]);
+    if (r) return r;
+    if (FIXO) fresh.then(x => { if (x.ok && changed(saved, x)) tell(); }).catch(() => {}); // chegou depois: avisa o botão "Atualizar"
+    return saved;
   }));
 });
 
