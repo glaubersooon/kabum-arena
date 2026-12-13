@@ -5,9 +5,11 @@ const App = {
   rules: { arena: 0, wins: 3, time: 2, hurry: 0, fall: 1, revenge: 0, items: 1, specials: 0, cpus: 'auto', level: 1, sel: 0 },
   match: null, game: null, pauseSel: 0, confetti: [],
 };
-// regras salvas da última vez, menos o número de NPCs: ao abrir o jogo volta sempre para "Completar"
-// (os 4 lugares cheios com NPCs); mudar nas regras vale só até fechar o jogo
-try { Object.assign(App.rules, JSON.parse(localStorage.getItem('kabum-rules') || '{}'), { sel: 0, cpus: 'auto' }); } catch (e) {}
+// regras do jeito original (usadas pelo "Restaurar padrão")
+const RULES_DEFAULT = JSON.parse(JSON.stringify(App.rules));
+// a configuração da última partida fica salva (regras, NPCs e personagem de cada vaga)
+try { Object.assign(App.rules, JSON.parse(localStorage.getItem('kabum-rules') || '{}'), { sel: 0 }); } catch (e) {}
+if (!(App.rules.cpus === 'auto' || [0, 1, 2, 3, 4].includes(App.rules.cpus))) App.rules.cpus = 'auto';
 
 const TIME_OPTS = [[60, '1:00'], [90, '1:30'], [120, '2:00'], [180, '3:00'], [300, '5:00'], [0, 'Sem limite']];
 const HURRY_OPTS = [['spiral', 'Espiral (de fora p/ dentro)'], ['random', 'Chuva em toda a tela'], ['off', 'Desligada']];
@@ -377,22 +379,37 @@ const RULE_ROWS = [
   ['Tempo da rodada', 'Quando o relógio zera, blocos começam a cair do céu e fecham a arena.'],
   ['Blocos caindo','Espiral: os blocos fecham da borda para o centro. Chuva: caem em lugares sorteados por toda a tela.'],
   ['Velocidade da queda', 'De quanto em quanto tempo cai um novo bloco do céu.'],
-  ['Vingança', 'Quem é eliminado anda num carrinho pela borda e arremessa bombas. Se acertar alguém, volta para a arena!'],
-  ['Vingança na Queda', 'Ligada: os carrinhos da Vingança continuam jogando bombas enquanto os blocos caem. Desligada: quando os blocos começam a cair, os carrinhos vão embora e quem foi eliminado não volta mais.'],
+  ['Vingança', 'Quem é eliminado anda num carrinho pela borda e arremessa bombas; se acertar alguém, volta para a arena. Sempre: continua até o fim. Até a queda: os carrinhos vão embora quando os blocos começam a cair.'],
+  ['Vingança na Queda', '(junto com a Vingança)'], // não aparece mais: virou um dos valores da Vingança
   ['Power-ups', 'Aperte A para escolher quais itens aparecem escondidos nos blocos e quantos de cada. ◀ ▶ troca entre os modelos prontos.'],
   ['Quantidade de NPCs', 'Quantos jogadores controlados pelo computador (NPCs) entram na partida.'],
   ['NPCs (contra quem jogar)', 'Aperte A para escolher os personagens dos NPCs, ou deixar cada um sorteado (?).'],
   ['Dificuldade dos NPCs', 'Fácil: NPCs distraídos, que demoram a fugir e quase não caçam ninguém. Normal: equilibrado. Difícil: espertos e agressivos.'],
   ['Sensibilidade do analógico', 'Quanto precisa empurrar o analógico para o personagem andar. Alta/Máxima: responde com um toquinho. Baixa: só andando com o analógico bem empurrado.'],
   ['COMEÇAR!', 'Aperte A ou START para começar a partida.'],
+  ['Mais opções', 'Blocos caindo, velocidade da queda, Vingança, analógico e Restaurar padrão.'],
+  ['Restaurar padrão', 'Volta todas as regras da partida para o jeito original. Pergunta antes se você tem certeza.'],
+  ['Voltar', 'Volta para as regras principais.'],
 ];
+// a tela fica em duas páginas: as regras principais e "Mais opções" (o resto, menos usado)
+const RS_START = 13, RS_MORE = 14, RS_RESET = 15, RS_BACK = 16;
+const RULES_MAIN = [0, 1, 2, 3, 8, 9, 10, 11, RS_MORE, RS_START];
+const RULES_EXTRA = [4, 5, 6, 12, RS_RESET, RS_BACK];
+const RULE_ACTIONS = [RS_MORE, RS_RESET, RS_BACK];
+const rulesMore = () => RULES_EXTRA.includes(App.rules.sel);
+const rulesIds = () => rulesMore() ? RULES_EXTRA : RULES_MAIN;
+const REVENGE_OPTS = ['Sempre', 'Até a queda', 'Desligada'];
+const revengeMode = R => R.revenge ? 2 : (R.revengeHurry ? 1 : 0);
 function rulesUpdate() {
-  const R = App.rules, N = RULE_ROWS.length;
+  const R = App.rules;
+  if (App.rulesAsk) return rulesAskUpdate();
+  const ids = rulesIds(), N = ids.length;
+  if (!ids.includes(R.sel)) R.sel = ids[0];
   for (const d of Input.list()) {
     if (!App.slots.some(s => s.device === d.id)) continue;
-    const n = Input.nav(d.id);
-    if (n.up) { R.sel = (R.sel + N - 1) % N; Audio2.sfx.move(); }
-    if (n.down) { R.sel = (R.sel + 1) % N; Audio2.sfx.move(); }
+    const n = Input.nav(d.id), k = ids.indexOf(R.sel);
+    if (n.up) { R.sel = ids[(k + N - 1) % N]; Audio2.sfx.move(); }
+    if (n.down) { R.sel = ids[(k + 1) % N]; Audio2.sfx.move(); }
     const dir = n.left ? -1 : n.right ? 1 : 0;
     if (dir) {
       Audio2.sfx.move();
@@ -403,20 +420,70 @@ function rulesUpdate() {
       if (R.sel === 3) R.time = cyc(R.time, TIME_OPTS.length);
       if (R.sel === 4) R.hurry = cyc(R.hurry, HURRY_OPTS.length);
       if (R.sel === 5) R.fall = cyc(R.fall, 3);
-      if (R.sel === 6) R.revenge = cyc(R.revenge, 2);
-      if (R.sel === 7) R.revengeHurry = cyc(R.revengeHurry || 0, 2);
+      if (R.sel === 6) { const m = cyc(revengeMode(R), 3); R.revenge = m === 2 ? 1 : 0; R.revengeHurry = m === 1 ? 1 : 0; }
       if (R.sel === 8) { const k = ITEM_PRESETS.findIndex(pr => itemsEqual(pr[1], R.itemCounts)); R.itemCounts = Object.assign({}, ITEM_PRESETS[(Math.max(0, k) + dir + ITEM_PRESETS.length) % ITEM_PRESETS.length][1]); }
       if (R.sel === 9) { const opts = ['auto', 0, 1, 2, 3, 4]; R.cpus = opts[(opts.indexOf(R.cpus) + dir + opts.length) % opts.length]; }
       if (R.sel === 11) R.level = cyc(R.level, 3);
       if (R.sel === 12) Input.setStickLevel(Input.stickLevel + dir);
       saveRules();
     }
-    if (Input.pressed(d.id, 'back')) { Audio2.sfx.back(); for (const s of App.slots) s.ready = false; goto('select'); return; }
-    if (Input.pressed(d.id, 'start') || (Input.pressed(d.id, 'confirm') && R.sel === N - 1)) { startMatch(); return; }
-    if (Input.pressed(d.id, 'confirm') && R.sel === 8) { Audio2.sfx.select(); openItems(); return; }
-    if (Input.pressed(d.id, 'confirm') && R.sel === 10) { Audio2.sfx.select(); openCpuPick(); return; }
-    if (Input.pressed(d.id, 'confirm')) { R.sel = N - 1; Audio2.sfx.move(); }
+    if (Input.pressed(d.id, 'back')) {
+      Audio2.sfx.back();
+      if (rulesMore()) { R.sel = RS_MORE; return; } // de "Mais opções" volta para as regras principais
+      for (const s of App.slots) s.ready = false; goto('select'); return;
+    }
+    if (Input.pressed(d.id, 'start') || (Input.pressed(d.id, 'confirm') && R.sel === RS_START)) { startMatch(); return; }
+    if (Input.pressed(d.id, 'confirm')) {
+      if (R.sel === 8) { Audio2.sfx.select(); openItems(); return; }
+      if (R.sel === 10) { Audio2.sfx.select(); openCpuPick(); return; }
+      if (R.sel === RS_MORE) { Audio2.sfx.select(); R.sel = RULES_EXTRA[0]; return; }
+      if (R.sel === RS_BACK) { Audio2.sfx.back(); R.sel = RS_MORE; return; }
+      if (R.sel === RS_RESET) { Audio2.sfx.select(); App.rulesAsk = { sel: 1 }; return; }
+      R.sel = rulesMore() ? RS_BACK : RS_START; Audio2.sfx.move();
+    }
   }
+}
+// "Restaurar padrão": pergunta "tem certeza?" (começa no Cancelar)
+function rulesAskUpdate() {
+  const A = App.rulesAsk;
+  for (const d of Input.list()) {
+    if (!App.slots.some(s => s.device === d.id)) continue;
+    const n = Input.nav(d.id);
+    if (n.left || n.right || n.up || n.down) { A.sel = 1 - A.sel; Audio2.sfx.move(); }
+    if (Input.pressed(d.id, 'back')) { Audio2.sfx.back(); App.rulesAsk = null; return; }
+    if (Input.pressed(d.id, 'confirm') || Input.pressed(d.id, 'start')) {
+      App.rulesAsk = null;
+      if (A.sel === 0) { resetRules(); App.rules.sel = RS_RESET; App.rulesMsg = App.t; Audio2.sfx.select(); }
+      else Audio2.sfx.back();
+      return;
+    }
+  }
+}
+function rulesAskDraw(ctx, W, H) {
+  const s = S(W, H), A = App.rulesAsk, t = App.t;
+  ctx.fillStyle = 'rgba(8,6,24,0.78)'; ctx.fillRect(0, 0, W, H);
+  Toque.zone(0, 0, W, H, () => {}); // nada embaixo responde enquanto a pergunta está aberta
+  const pw = Math.min(W * 0.9, s * 1.05), ph = Math.min(H * 0.6, s * 0.5), px = (W - pw) / 2, py = (H - ph) / 2;
+  UI.glass(ctx, px, py, pw, ph, 18, '#ffd23a', true);
+  UI.fit(ctx, 'RESTAURAR PADRÃO?', W / 2, py + ph * 0.2, pw * 0.9, ph * 0.12, '#ffd23a', '900', 'center', '#140a2c');
+  UI.fit(ctx, 'Tem certeza? Todas as regras da partida', W / 2, py + ph * 0.38, pw * 0.88, ph * 0.075, '#e6e8ff', 'normal', 'center');
+  UI.fit(ctx, 'voltam ao jeito original.', W / 2, py + ph * 0.48, pw * 0.88, ph * 0.075, '#e6e8ff', 'normal', 'center');
+  const bh = ph * 0.2, bw = pw * 0.4, by = py + ph * 0.66;
+  [['SIM, RESTAURAR', 0, { c1: '#ff9a8a', c2: '#d8384a', glow: '#ff6a6a' }], ['CANCELAR', 1, {}]].forEach(([lbl, k, opt], j) => {
+    const bx = j ? px + pw * 0.55 : px + pw * 0.05;
+    UI.button(ctx, bx, by, bw, bh, lbl, A.sel === k, t, opt);
+    Toque.zone(bx, by, bw, bh, () => { A.sel = k; Toque.press('confirm'); });
+  });
+}
+// aviso rápido depois de restaurar
+function rulesMsgDraw(ctx, W, H) {
+  const s = S(W, H), k = App.t - (App.rulesMsg || -9);
+  if (k > 2.2) return;
+  ctx.save(); ctx.globalAlpha = Math.min(1, (2.2 - k) * 3);
+  const w = Math.min(W * 0.7, s * 0.6), h = s * 0.07, x = (W - w) / 2, y = H * 0.8;
+  ctx.fillStyle = 'rgba(30,140,60,0.92)'; roundRect(ctx, x, y, w, h, h / 2); ctx.fill();
+  UI.fit(ctx, '✔ Regras restauradas!', W / 2, y + h * 0.66, w * 0.9, h * 0.5, '#fff', '900', 'center');
+  ctx.restore();
 }
 function cpuCount() {
   const humans = App.slots.filter(s => s.type === 'human').length;
@@ -430,32 +497,42 @@ function ruleValues() {
   const R = App.rules;
   return [
     R.arena === ARENAS.length ? 'Aleatória' : ARENAS[R.arena].name, BOARD_FORMATS[R.board || 0][0], String(R.wins), TIME_OPTS[R.time][1], HURRY_OPTS[R.hurry][1],
-    ['Lenta', 'Normal', 'Rápida'][R.fall], R.revenge === 0 ? 'Ligada' : 'Desligada', R.revenge !== 0 ? '(Vingança desligada)' : (R.revengeHurry ? 'Desligada' : 'Ligada'), itemsSummary(),
+    ['Lenta', 'Normal', 'Rápida'][R.fall], REVENGE_OPTS[revengeMode(R)], '', itemsSummary(),
     (R.cpus === 'auto' ? 'Completar (' + cpuCount() + ')' : String(cpuCount())), cpuCharsSummary(), LEVELS[R.level], Input.STICK_NAMES[Input.stickLevel], '',
+    '', '', '',
   ];
 }
 // celular: opções grandes para o dedo (2 colunas deitado), ◀ ▶ em cada linha, explicação e COMEÇAR embaixo
 function rulesDrawTouch(ctx, W, H) {
-  const s = S(W, H), R = App.rules, t = App.t, vals = ruleValues(), N = RULE_ROWS.length, NO = N - 1;
+  const s = S(W, H), R = App.rules, t = App.t, vals = ruleValues(), more = rulesMore();
   UI.bg(ctx, W, H, t);
-  UI.title(ctx, 'REGRAS DA PARTIDA', W / 2, H * 0.085, Math.min(s * 0.075, W * 0.05), '#5fe07a');
+  UI.title(ctx, more ? 'MAIS OPÇÕES' : 'REGRAS DA PARTIDA', W / 2, H * 0.085, Math.min(s * 0.075, W * 0.05), '#5fe07a');
   const land = W > H, cols = land ? 2 : 1;
   // deitado: opções em 2 colunas à esquerda, arena + explicação + COMEÇAR à direita
   // em pé: em cima a arena grande (esquerda) com Arena/Formato e a explicação ao lado (direita); depois as outras opções e, embaixo, o COMEÇAR
-  const ids = []; for (let i = land ? 0 : 2; i < NO; i++) ids.push(i);
+  const ids = rulesIds().filter(i => i !== RS_START && (land || more || i > 1));
   const per = Math.ceil(ids.length / cols);
   const mx = W * 0.03, gap = W * 0.02, areaW = land ? W * 0.72 : W - mx * 2, cw = (areaW - gap * (cols - 1)) / cols, top = Math.max(H * 0.12, Math.max(20, s * 0.055) * 2 + s * 0.045); // abaixo do botão de voltar
   const prevW = land ? 0 : W * 0.5, prevH = land ? 0 : Math.min(H * 0.3, s * 0.06 + prevW / (COLS + 0.8) * (ROWS + 0.9));
   const btnH = Math.max(38, s * 0.1), foot = land ? s * 0.02 : btnH + s * 0.045;
   const rowsTop = land ? top : top + prevH + s * 0.03; // em pé: as opções começam abaixo da arena
-  const rowH = Math.min(s * 0.14, (H - rowsTop - foot) / per), rh = rowH * 0.86, labW = cw * (land ? 0.49 : 0.44) - rh * 0.35 - 6;
+  const rowH = Math.min(s * 0.12, (H - rowsTop - foot) / per), rh = rowH * 0.86, labW = cw * (land ? 0.49 : 0.44) - rh * 0.35 - 6;
   // nomes das opções todos do mesmo tamanho (o do maior que couber); deitado, os mais compridos ficam curtos
   const SHORT = { 9: 'Nº de NPCs', 10: 'Quais NPCs', 11: 'Nível dos NPCs', 12: 'Analógico' }, lab = i => (land && SHORT[i]) || RULE_ROWS[i][0];
   let lfs = rh * 0.4; ctx.font = `bold ${Math.round(lfs)}px Segoe UI`;
-  for (const i of ids) lfs = Math.min(lfs, rh * 0.4 * labW / Math.max(1, ctx.measureText(lab(i)).width));
+  for (const i of ids) if (!RULE_ACTIONS.includes(i)) lfs = Math.min(lfs, rh * 0.4 * labW / Math.max(1, ctx.measureText(lab(i)).width));
   lfs = Math.max(8, lfs);
   ids.forEach((i, p) => {
     const c = Math.floor(p / per), r = p % per, x = mx + c * (cw + gap), y = rowsTop + r * rowH, h = rowH * 0.86, on = R.sel === i;
+    if (RULE_ACTIONS.includes(i)) { // botões discretos: Mais opções ›, Restaurar padrão, ‹ Voltar
+      const txt = { [RS_MORE]: 'Mais opções  ›', [RS_RESET]: '↺  Restaurar padrão', [RS_BACK]: '‹  Voltar' }[i];
+      const col = i === RS_RESET ? '#ff9a8a' : '#9fe8ff';
+      ctx.fillStyle = on ? 'rgba(255,210,58,0.2)' : 'rgba(255,255,255,0.04)'; roundRect(ctx, x, y, cw, h, h * 0.3); ctx.fill();
+      ctx.save(); ctx.setLineDash(on ? [] : [6, 5]); ctx.strokeStyle = on ? '#ffd23a' : 'rgba(160,170,240,0.45)'; ctx.lineWidth = on ? 2.5 : 1.5; roundRect(ctx, x, y, cw, h, h * 0.3); ctx.stroke(); ctx.restore();
+      UI.fit(ctx, txt, x + cw / 2, y + h * 0.5 + lfs * 0.36, cw * 0.9, lfs, on ? '#ffd23a' : col, 'bold', 'center');
+      Toque.zone(x, y, cw, h, () => { R.sel = i; Toque.press('confirm'); });
+      return;
+    }
     ctx.fillStyle = on ? 'rgba(255,210,58,0.2)' : (r % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.1)');
     roundRect(ctx, x, y, cw, h, h * 0.3); ctx.fill();
     if (on) { ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 2.5; roundRect(ctx, x, y, cw, h, h * 0.3); ctx.stroke(); }
@@ -472,21 +549,21 @@ function rulesDrawTouch(ctx, W, H) {
       if (!opens) Toque.zone(vx0 + aw + 4, y, vx1 - vx0 - aw * 2 - 8, h, () => { R.sel = i; Toque.press('right'); });
     }
     const vl = arrows ? vx0 + aw : vx0, vr = arrows ? vx1 - aw : vx1;
-    UI.fit(ctx, (land && i === 4 ? ['Espiral', 'Chuva', 'Desligada'][R.hurry] : vals[i]) + (opens ? '  ›' : ''), (vl + vr) / 2, y + h * 0.64, vr - vl - 8, h * 0.4, on ? '#ffd23a' : '#9fe8ff', 'bold', 'center');
+    UI.fit(ctx, (i === 4 ? ['Espiral', 'Chuva', 'Desligada'][R.hurry] : vals[i]) + (opens ? '  ›' : ''), (vl + vr) / 2, y + h * 0.64, vr - vl - 8, h * 0.4, on ? '#ffd23a' : '#9fe8ff', 'bold', 'center');
   });
   // arena escolhida + explicação da opção escolhida + COMEÇAR
   const px = land ? mx + areaW + W * 0.025 : mx, pw = land ? W - mx - px : prevW;
   const bw = land ? pw : W * 0.7, bx = land ? px : (W - bw) / 2, by = H - btnH - s * 0.02;
-  const on = R.sel === N - 1;
+  const on = R.sel === RS_START;
   UI.button(ctx, bx, by, bw, btnH, 'COMEÇAR!', true, t, { c1: '#9dff8a', c2: '#2fbf4a', glow: '#5fe07a' });
-  Toque.zone(bx - 8, by - 6, bw + 16, btnH + 12, () => { R.sel = N - 1; Toque.press('start'); });
+  Toque.zone(bx - 8, by - 6, bw + 16, btnH + 12, () => { R.sel = RS_START; Toque.press('start'); });
   const py = top, ph = land ? Math.min(H * 0.42, pw * 0.72) : prevH;
   arenaPreview(ctx, px, py, pw, ph, t, s);
   // tocar na arena troca para a próxima
-  Toque.zone(px, py, pw, ph, () => { R.sel = 0; Toque.press('right'); });
+  if (!more) Toque.zone(px, py, pw, ph, () => { R.sel = 0; Toque.press('right'); });
   const sel = on ? 0 : R.sel, fs = land ? s * 0.034 : s * 0.024;
   let dx = land ? px : px + pw + W * 0.03, dw = land ? pw : W - mx - dx, dy0 = land ? py + ph + s * 0.02 : py, dh = land ? by - dy0 - s * 0.02 : ph;
-  if (!land) {
+  if (!land && !more) {
     // em pé: Arena e Formato bem discretos ao lado da arena (◀ valor ▶)
     // a caixa da Arena começa na mesma altura do quadro da arena (abaixo do nome dela)
     const lh2 = s * 0.032, sh = Math.min(s * 0.075, ph * 0.17), boxTop = py + Math.min(ph * 0.13, s * 0.04) * 1.5;
@@ -514,6 +591,8 @@ function rulesDrawTouch(ctx, W, H) {
   const lh = fs * 1.2, nl = Math.max(1, Math.floor(dh / lh) - 1);
   UI.fit(ctx, RULE_ROWS[sel][0] + ':', dx, dy0 + lh * 0.85, dw, fs * 1.05, '#ffd23a', '900', 'left');
   lines.slice(0, nl).forEach((l, k) => UI.fit(ctx, l + (k === nl - 1 && lines.length > nl ? '…' : ''), dx, dy0 + lh * (k + 1.85), dw, fs, '#e6e8ff', 'normal', 'left'));
+  rulesMsgDraw(ctx, W, H);
+  if (App.rulesAsk) rulesAskDraw(ctx, W, H);
 }
 // miniatura da arena escolhida, com a aparência real (cenário, chão, blocos e personagens nos cantos)
 function arenaPreview(ctx, x, y, w, h, t, s) {
@@ -547,15 +626,24 @@ function rulesDraw(ctx, W, H) {
   if (touchOn()) return rulesDrawTouch(ctx, W, H);
   const s = S(W, H), R = App.rules, t = App.t;
   UI.bg(ctx, W, H, t);
-  UI.title(ctx, 'REGRAS DA PARTIDA', W / 2, H * 0.085, Math.min(s * 0.055, W * 0.05), '#5fe07a');
-  const vals = ruleValues();
+  const more = rulesMore();
+  UI.title(ctx, more ? 'MAIS OPÇÕES' : 'REGRAS DA PARTIDA', W / 2, H * 0.085, Math.min(s * 0.055, W * 0.05), '#5fe07a');
+  const vals = ruleValues(), ids = rulesIds();
   const wide = W > H * 1.2;
   const lw = wide ? W * 0.52 : W * 0.9, lx = wide ? W * 0.04 : W * 0.05, top = H * 0.13;
-  const rowH = Math.min(s * 0.062, (H * (wide ? 0.74 : 0.5)) / RULE_ROWS.length);
-  RULE_ROWS.forEach(([label], i) => {
-    const y = top + i * rowH, on = R.sel === i;
-    if (i === RULE_ROWS.length - 1) { Toque.zone(lx + lw * 0.2, y, lw * 0.6, rowH * 1.1, () => { R.sel = i; Toque.press('start'); }); UI.button(ctx, lx + lw * 0.2, y + rowH * 0.12, lw * 0.6, rowH * 0.9, 'COMEÇAR!', on, t, { c1: '#9dff8a', c2: '#2fbf4a', glow: '#5fe07a' }); return; }
-    ctx.fillStyle = on ? 'rgba(255,210,58,0.18)' : (i % 2 ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.08)');
+  const rowH = Math.min(s * 0.075, (H * (wide ? 0.74 : 0.5)) / Math.max(10, ids.length));
+  ids.forEach((i, p) => {
+    const label = RULE_ROWS[i][0], y = top + p * rowH, on = R.sel === i;
+    if (i === RS_START) { Toque.zone(lx + lw * 0.2, y, lw * 0.6, rowH * 1.1, () => { R.sel = i; Toque.press('start'); }); UI.button(ctx, lx + lw * 0.2, y + rowH * 0.12, lw * 0.6, rowH * 0.9, 'COMEÇAR!', on, t, { c1: '#9dff8a', c2: '#2fbf4a', glow: '#5fe07a' }); return; }
+    if (RULE_ACTIONS.includes(i)) { // Mais opções ›, Restaurar padrão, ‹ Voltar
+      const txt = { [RS_MORE]: 'Mais opções  ›', [RS_RESET]: '↺  Restaurar padrão', [RS_BACK]: '‹  Voltar' }[i], h = rowH * 0.88;
+      ctx.fillStyle = on ? 'rgba(255,210,58,0.18)' : 'rgba(255,255,255,0.03)'; roundRect(ctx, lx, y, lw, h, rowH * 0.3); ctx.fill();
+      ctx.save(); ctx.setLineDash(on ? [] : [6, 5]); ctx.strokeStyle = on ? '#ffd23a' : 'rgba(160,170,240,0.45)'; ctx.lineWidth = on ? 2.5 : 1.5; roundRect(ctx, lx, y, lw, h, rowH * 0.3); ctx.stroke(); ctx.restore();
+      UI.fit(ctx, txt, lx + lw / 2, y + rowH * 0.58, lw * 0.9, rowH * 0.4, on ? '#ffd23a' : i === RS_RESET ? '#ff9a8a' : '#9fe8ff', 'bold', 'center');
+      Toque.zone(lx, y, lw, h, () => { R.sel = i; Toque.press('confirm'); });
+      return;
+    }
+    ctx.fillStyle = on ? 'rgba(255,210,58,0.18)' : (p % 2 ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.08)');
     roundRect(ctx, lx, y, lw, rowH * 0.88, rowH * 0.3); ctx.fill();
     if (on) { ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 2.5; roundRect(ctx, lx, y, lw, rowH * 0.88, rowH * 0.3); ctx.stroke(); }
     UI.fit(ctx, label, lx + rowH * 0.4, y + rowH * 0.58, lw * 0.44, rowH * 0.4, '#fff', 'bold', 'left');
@@ -567,7 +655,7 @@ function rulesDraw(ctx, W, H) {
     UI.fit(ctx, on ? `◀  ${vals[i]}  ▶` : vals[i], vx, y + rowH * 0.58, lw * 0.5, rowH * 0.4, on ? '#ffd23a' : '#9fe8ff', 'bold', 'right');
   });
   // painel da direita: prévia da arena + explicação
-  const px = wide ? W * 0.59 : W * 0.05, pw = wide ? W * 0.37 : W * 0.9, py = wide ? top : top + rowH * RULE_ROWS.length + 10;
+  const px = wide ? W * 0.59 : W * 0.05, pw = wide ? W * 0.37 : W * 0.9, py = wide ? top : top + rowH * Math.max(10, ids.length) + 10;
   const ph = wide ? H * 0.74 : Math.max(60, H * 0.9 - py);
   UI.glass(ctx, px, py, pw, ph, 18, null, true);
   const A = R.arena === ARENAS.length ? ARENAS[Math.floor(t * 0.8) % ARENAS.length] : ARENAS[R.arena];
@@ -607,11 +695,14 @@ function rulesDraw(ctx, W, H) {
   UI.fit(ctx, RULE_ROWS[R.sel][0], px + pw / 2, dy, pw * 0.9, s * 0.026, '#ffd23a', '900', 'center');
   lines.slice(0, 4).forEach((l, i) => UI.fit(ctx, l, px + pw / 2, dy + s * 0.035 * (i + 1), pw * 0.9, s * 0.022, '#e6e8ff', 'normal', 'center'));
   UI.hints(ctx, [['DPAD', 'escolher / mudar'], ['START', 'começar'], ['B', 'voltar']], W / 2, H * 0.94, s * 0.022, W * 0.92);
+  rulesMsgDraw(ctx, W, H);
+  if (App.rulesAsk) rulesAskDraw(ctx, W, H);
 }
 
 function startMatch() {
   Audio2.sfx.select();
   setBoardFormat(App.rules.board || 0);
+  saveLastChars();
   const players = [];
   App.slots.forEach((s, i) => { if (s.type === 'human') players.push({ slot: i, ch: CHARACTERS[s.ch], device: s.device, cpu: false }); });
   let n = cpuCount();

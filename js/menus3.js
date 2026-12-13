@@ -40,7 +40,21 @@ function itemsSummary() {
   R.cpuChars = R.cpuChars.map(v => (Number.isInteger(v) && v >= -1 && v < CHARACTERS.length) ? v : -1);
   if (!(R.board >= 0 && R.board < BOARD_FORMATS.length)) R.board = 0;
   setBoardFormat(R.board);
+  // personagem que cada vaga (J1..J5) usou na última partida
+  if (Array.isArray(R.lastChars)) R.lastChars.forEach((id, i) => { const k = idx(id); if (App.slots[i] && k >= 0) App.slots[i].ch = k; });
 })();
+// guarda o personagem de cada vaga junto com as regras (chamado ao começar a partida)
+function saveLastChars() { App.rules.lastChars = App.slots.map(s => CHARACTERS[s.ch] ? CHARACTERS[s.ch].id : null); saveRules(); }
+// "Restaurar padrão": regras, power-ups, NPCs e analógico voltam ao jeito original
+// (os personagens que os jogadores acabaram de escolher continuam)
+function resetRules() {
+  const R = App.rules;
+  for (const k of Object.keys(R)) delete R[k];
+  Object.assign(R, JSON.parse(JSON.stringify(RULES_DEFAULT)), { itemCounts: Object.assign({}, ITEM_PRESETS[0][1]), cpuChars: App.slots.map(() => -1), board: 0, revengeHurry: 0, chv: 3 });
+  setBoardFormat(0); App.preview = null;
+  Input.setStickLevel(2);
+  saveRules();
+}
 function saveRules() {
   const R = App.rules;
   R.cpuIds = (R.cpuChars || []).map(v => v >= 0 && CHARACTERS[v] ? CHARACTERS[v].id : null);

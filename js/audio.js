@@ -159,14 +159,15 @@ const Audio2 = (() => {
     },
     bonk()     { if (!ctx) return; const o = out(0), k = rp(); noise(0.03, 0.4, 5000, 2000, 0, 'bandpass', o, 2); tone(1400 * k, 0.06, 'square', 0.14, 700, 0, o); tone(520 * k, 0.4, 'sine', 0.35, 1300 * k, 0.04, o); tone(780 * k, 0.35, 'triangle', 0.14, 1900 * k, 0.1, o); [0.3, 0.42, 0.54].forEach((d, i) => tone(1500 + i * 300, 0.05, 'sine', 0.06, null, d, o)); },
     thud()     { if (!ctx) return; const o = out(0), k = rp(0.1); tone(130 * k, 0.18, 'sine', 0.55, 45, 0, o); noise(0.15, 0.35, 900, 100, 0, 'lowpass', o); },
-    // ovo chocando: "crec, crec, POC!" e um gritinho do bichinho que nasceu
+    // ovo chocando: "crec, crec, POC!" e um "piu-piu" limpinho do bichinho que nasceu
+    // (antes era uma "voz" com filtros de vogal, que em alguns bichos saía como um grasnado esquisito)
     hatch(kind) {
       if (!ctx) return; const o = out(0);
       noise(0.04, 0.4, 4200, 2500, 0, "bandpass", o, 3); noise(0.04, 0.4, 3800, 2200, 0.12, "bandpass", o, 3);
       tone(500, 0.12, "sine", 0.4, 1200, 0.24, o); noise(0.08, 0.3, 6000, 2000, 0.24, "highpass", o);
       [1046, 1318, 1568].forEach((f, i) => tone(f, 0.12, "triangle", 0.12, null, 0.3 + i * 0.05, o));
-      const pf = { pulo: 900, turbo: 520, chute: 700, empurra: 330, fileira: 1100 }[kind] || 800;
-      syl(0.42, 0.18, pf, pf * 1.5, "i", "a", { fs: 1.4, vol: 0.22 });
+      const pf = { pulo: 1250, turbo: 1000, chute: 1150, empurra: 880, fileira: 1400 }[kind] || 1100;
+      [[0.44, 1, 1.3], [0.56, 1.15, 1.6]].forEach(([d, a, b]) => { tone(pf * a, 0.09, "sine", 0.16, pf * b, d, o, 0.01); tone(pf * a * 2, 0.06, "sine", 0.03, pf * b * 2, d, o, 0.01); });
     },
   };
   // bomba no chão e explosões vão para o volume "Bombas"; o resto, para "Efeitos"
