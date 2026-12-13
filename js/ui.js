@@ -77,6 +77,9 @@ const UI = (() => {
       g.addColorStop(0, '#fffbd0'); g.addColorStop(0.45, '#ffd23a'); g.addColorStop(1, '#ff6a00');
       ctx.fillStyle = g; ctx.fillText(c, 0, 0);
       ctx.globalAlpha = 0.5; ctx.fillStyle = '#fff'; ctx.save(); ctx.beginPath(); ctx.rect(-w, -size * 0.45, w * 2, size * 0.22); ctx.clip(); ctx.fillText(c, 0, 0); ctx.restore();
+      // reflexo que atravessa a palavra a cada 3,5 s
+      const sp = ((t % 3.5) / 1.1) * (total + size * 2) - size - (lx - (cx - total / 2));
+      if (sp > -size && sp < size) { const sg = ctx.createLinearGradient(sp - size * 0.5, -size * 0.5, sp + size * 0.2, size * 0.5); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.9)'); sg.addColorStop(1, 'rgba(255,255,255,0)'); ctx.globalAlpha = 1; ctx.fillStyle = sg; ctx.fillText(c, 0, 0); }
       ctx.restore();
       x += w;
     });
@@ -114,6 +117,7 @@ const UI = (() => {
       ctx.fillStyle = g; roundRect(ctx, 0, 0, w, h, h / 2); ctx.fill();
       ctx.shadowBlur = 0;
       ctx.fillStyle = 'rgba(255,255,255,0.35)'; roundRect(ctx, h * 0.3, h * 0.08, w - h * 0.6, h * 0.3, h * 0.15); ctx.fill();
+      { const k = (t % 2.4) / 0.9; if (k < 1) { ctx.save(); roundRect(ctx, 0, 0, w, h, h / 2); ctx.clip(); const x = -h + k * (w + h * 2); const sg = ctx.createLinearGradient(x - h, 0, x + h, 0); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.55)'); sg.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = sg; ctx.beginPath(); ctx.moveTo(x - h * 0.6, h); ctx.lineTo(x, 0); ctx.lineTo(x + h * 0.5, 0); ctx.lineTo(x - h * 0.1, h); ctx.closePath(); ctx.fill(); ctx.restore(); } }
       miniBomb(ctx, -h * 0.55 + Math.sin(t * 8) * h * 0.08, h * 0.55, h * 0.3, t);
     } else {
       ctx.fillStyle = 'rgba(20,24,60,0.75)'; roundRect(ctx, 0, 0, w, h, h / 2); ctx.fill();
@@ -233,5 +237,21 @@ const UI = (() => {
     ctx.restore();
   }
 
-  return { bg, miniBomb, star, logo, glass, button, fit, btnIcon, hints, padIcon, keyboardIcon, rays, title };
+  // transição entre telas: faixas diagonais roxas com fio dourado que saem de cena, uma depois da outra
+  function wipe(ctx, W, H, k) {
+    const N = 7, bh = H / N + 2, skew = H * 0.35, e = 1 - k;
+    ctx.save();
+    for (let i = 0; i < N; i++) {
+      const p = Math.max(0, Math.min(1, e * 1.7 - i * 0.09)), q = p * p * (3 - 2 * p);
+      if (q >= 1) continue;
+      const y = i * (H / N), x = -q * (W + skew * 2);
+      ctx.fillStyle = i % 2 ? '#2a1466' : '#3b1d8f';
+      ctx.beginPath(); ctx.moveTo(x - skew, y); ctx.lineTo(x + W + skew, y); ctx.lineTo(x + W + skew * 0.6, y + bh); ctx.lineTo(x - skew, y + bh); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffd23a'; ctx.beginPath(); ctx.moveTo(x + W + skew, y); ctx.lineTo(x + W + skew + 6, y); ctx.lineTo(x + W + skew * 0.6 + 6, y + bh); ctx.lineTo(x + W + skew * 0.6, y + bh); ctx.closePath(); ctx.fill();
+    }
+    if (k > 0.55) { ctx.globalAlpha = Math.min(1, (k - 0.55) * 4); miniBomb(ctx, W / 2, H / 2, Math.min(W, H) * 0.06, performance.now() / 1000); }
+    ctx.restore();
+  }
+
+  return { bg, miniBomb, star, logo, glass, button, fit, btnIcon, hints, padIcon, keyboardIcon, rays, title, wipe };
 })();

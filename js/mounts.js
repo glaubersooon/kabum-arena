@@ -23,7 +23,15 @@ const MountArt = (() => {
     g.addColorStop(0, sh(base, 42)); g.addColorStop(0.55, base); g.addColorStop(1, sh(base, -40));
     ell(ctx, x, y, rx, ry, g, lw, rot);
   }
-  const shine = (ctx, x, y, rx, ry) => ell(ctx, x, y, rx, ry, 'rgba(255,255,255,0.5)', 0, -0.5);
+  const lite = () => typeof artLite === 'function' && artLite();
+  // brilho especular: mancha suave + pontinho forte (luz vindo de cima/esquerda)
+  const shine = (ctx, x, y, rx, ry) => { ell(ctx, x, y, rx, ry, 'rgba(255,255,255,0.5)', 0, -0.5); ell(ctx, x - rx * 0.3, y + ry * 0.05, rx * 0.32, ry * 0.42, 'rgba(255,255,255,0.85)', 0, -0.5); };
+  // luz de borda (contraluz) no lado de baixo/direita de uma forma oval
+  function rim(ctx, x, y, rx, ry, rot, lw) {
+    if (lite()) return;
+    ctx.strokeStyle = 'rgba(255,255,255,0.34)'; ctx.lineWidth = Math.max(0.8, lw * 0.5); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.ellipse(x, y, rx * 0.84, ry * 0.84, rot || 0, -0.05, Math.PI * 0.42); ctx.stroke(); ctx.lineCap = 'butt';
+  }
   const blush = (ctx, x, y, r) => ell(ctx, x, y, r, r * 0.6, 'rgba(255,105,155,0.5)');
   function eye(ctx, x, y, r, look, iris, lash) {
     if (KO) { ctx.strokeStyle = OL; ctx.lineWidth = r * 0.32; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - r * 0.6, y - r * 0.6); ctx.lineTo(x + r * 0.6, y + r * 0.6); ctx.moveTo(x + r * 0.6, y - r * 0.6); ctx.lineTo(x - r * 0.6, y + r * 0.6); ctx.stroke(); return; }
@@ -35,6 +43,9 @@ const MountArt = (() => {
     ell(ctx, ix, iy + r * 0.05, r * 0.34, r * 0.42, '#1b1026');
     ell(ctx, ix - r * 0.22, iy - r * 0.28, r * 0.25, r * 0.25, '#ffffff');
     ell(ctx, ix + r * 0.22, iy + r * 0.3, r * 0.1, r * 0.1, '#ffffff');
+    // pálpebra de cima mais marcada: olho bem definido mesmo pequeno
+    ctx.strokeStyle = OL; ctx.lineWidth = r * 0.3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.ellipse(x, y, r, r * 1.15, 0, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke(); ctx.lineCap = 'butt';
     if (lash) { ctx.strokeStyle = OL; ctx.lineWidth = r * 0.22; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x + lash * r * 0.8, y - r * 0.6); ctx.lineTo(x + lash * r * 1.15, y - r * 0.95); ctx.stroke(); }
   }
   function mouthW(ctx, x, y, w, lw) { // boquinha em "w"
@@ -68,7 +79,7 @@ const MountArt = (() => {
         }
         ctx.restore();
       }
-      blob(ctx, hx, hy, hr, hr * 0.93, P.body, lw);
+      blob(ctx, hx, hy, hr, hr * 0.93, P.body, lw); rim(ctx, hx, hy, hr, hr * 0.93, 0, lw);
       // topete fofo
       for (const k of [-1, 0, 1]) ell(ctx, hx + f * hr * 0.1 + k * hr * 0.16, hy - hr * 0.86 + Math.abs(k) * hr * 0.06, hr * 0.14, hr * 0.13, P.body);
       if (back) return;
@@ -95,7 +106,7 @@ const MountArt = (() => {
         ctx.fillStyle = sh(P.body, 12); ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = OL; ctx.stroke();
         ell(ctx, hx + f * hr * 1.86, hy + hr * 0.28, hr * 0.13, hr * 0.11, '#ff7aa8', lw * 0.7);
       }
-      blob(ctx, hx, hy, hr * 0.92, hr * 0.9, P.body, lw);
+      blob(ctx, hx, hy, hr * 0.92, hr * 0.9, P.body, lw); rim(ctx, hx, hy, hr * 0.92, hr * 0.9, 0, lw);
       // capacete de placas
       ctx.save(); ctx.beginPath(); ctx.ellipse(hx, hy, hr * 0.92, hr * 0.9, 0, 0, Math.PI * 2); ctx.clip();
       const cg = ctx.createLinearGradient(hx, hy - hr, hx, hy - hr * 0.1); cg.addColorStop(0, sh(P.shell, 35)); cg.addColorStop(1, sh(P.shell, -25));
@@ -127,7 +138,7 @@ const MountArt = (() => {
         ctx.restore();
       }
       if (f && !back) blob(ctx, hx + f * hr * 0.6, hy + hr * 0.2, hr * 0.55, hr * 0.38, P.body, lw); // focinho de lado
-      blob(ctx, hx, hy, hr * 0.95, hr * 1.0, P.body, lw);
+      blob(ctx, hx, hy, hr * 0.95, hr * 1.0, P.body, lw); rim(ctx, hx, hy, hr * 0.95, hr * 1.0, 0, lw);
       if (back) return;
       shine(ctx, hx - hr * 0.4, hy - hr * 0.5, hr * 0.2, hr * 0.11);
       if (f) {
@@ -150,7 +161,7 @@ const MountArt = (() => {
         blob(ctx, ex, hy - hr * 0.05, hr * (f ? 0.72 : 0.66) * (1 + flap), hr * 0.85, P.body, lw);
         if (!back) ell(ctx, ex + e * hr * 0.05, hy - hr * 0.02, hr * (f ? 0.48 : 0.42) * (1 + flap), hr * 0.6, P.inner);
       }
-      blob(ctx, hx, hy, hr, hr * 0.95, P.body, lw);
+      blob(ctx, hx, hy, hr, hr * 0.95, P.body, lw); rim(ctx, hx, hy, hr, hr * 0.95, 0, lw);
       // topetinho
       ctx.strokeStyle = OL; ctx.lineWidth = lw * 0.8; ctx.lineCap = 'round';
       for (const k of [-1, 0, 1]) { ctx.beginPath(); ctx.moveTo(hx + k * hr * 0.08, hy - hr * 0.92); ctx.quadraticCurveTo(hx + k * hr * 0.2, hy - hr * 1.2, hx + k * hr * 0.3 + hr * 0.05, hy - hr * 1.12); ctx.stroke(); }
@@ -189,6 +200,7 @@ const MountArt = (() => {
       ell(ctx, hx + f * hr * 0.2, hy + hr * 0.55, hr * 0.85, hr * 0.38, P.belly);
       for (const [ox, oy] of [[-0.55, -0.2], [0.5, -0.25], [0, -0.45], [-0.85, 0.1], [0.85, 0.05]]) ell(ctx, hx + ox * hr, hy + oy * hr, hr * 0.08, hr * 0.07, P.dark);
       ctx.restore();
+      rim(ctx, hx + f * hr * 0.15, hy, hr * (f ? 1.15 : 1.12), hr * 0.78, 0, lw);
       shine(ctx, hx - hr * 0.5, hy - hr * 0.35, hr * 0.22, hr * 0.1);
       const bl = Math.sin(t * 1.7) > 0.97; // pisca de vez em quando
       const eyes = f ? [[hx + f * hr * 0.38, f]] : [[hx - hr * 0.5, 0], [hx + hr * 0.5, 0]];
@@ -303,6 +315,7 @@ const MountArt = (() => {
     if (kind === 'empurra') { ctx.strokeStyle = sh(P.body, -40); ctx.lineWidth = lw * 0.55; for (const k of side ? [-side] : [-1, 1]) for (const j of [0, 1]) { ctx.beginPath(); ctx.arc(x + k * rx * (0.7 + j * 0.14), cy + ry * 0.05, rx * 0.22, k > 0 ? Math.PI * 0.6 : -Math.PI * 0.4, k > 0 ? Math.PI * 1.4 : Math.PI * 0.4); ctx.stroke(); } }
     if (kind === 'fileira') { for (const [ox, oy] of [[-0.55, -0.4], [0.5, -0.45], [0, -0.7], [0.75, 0.05], [-0.75, 0.1], [-0.25, -0.1], [0.3, -0.05]]) ell(ctx, x + ox * rx, cy + oy * ry, rx * 0.12, ry * 0.1, P.dark); }
     ctx.restore();
+    rim(ctx, x, cy, rx, ry, rot, lw);
     if (kind === 'chute' && side) { // bolsinha com o filhote espiando
       const px = x + side * rx * 0.55, py = cy + ry * 0.45;
       ell(ctx, px, py, s * 0.08, s * 0.06, P.belly, lw * 0.7);
@@ -355,7 +368,8 @@ const MountArt = (() => {
       ctx.restore(); return;
     }
     if (layer === 'back') {
-      ell(ctx, x, gy + s * 0.025, s * 0.2, s * 0.05, 'rgba(0,0,0,0.22)');
+      ell(ctx, x, gy + s * 0.025, s * 0.25, s * 0.065, "rgba(0,0,0,0.13)"); // sombra em duas camadas (borda suave + miolo)
+      ell(ctx, x, gy + s * 0.025, s * 0.17, s * 0.042, "rgba(0,0,0,0.2)");
       if (side) {
         tail(ctx, kind, x - side * s * 0.19, cy + s * 0.08, s, side, P, lw, t);
         legs(ctx, kind, x, hipY, gy, s, side, P, lw, step);

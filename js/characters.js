@@ -12,6 +12,9 @@ const CHARACTERS = [
 ];
 
 const PLAYER_COLORS = ['#4da3ff', '#ff5c6c', '#5fe07a', '#ffd23a', '#b77bff'];
+// modo Times: tons de vermelho (J1, J3, J5) e de azul (J2, J4)
+const TEAM_COLORS = [['#ff4a5a', '#ff8a6a', '#ff5ab0'], ['#3a8bff', '#4ad0ff']];
+const TEAM_NAMES = ['VERMELHO', 'AZUL'];
 
 function shade(hex, amt) {
   if (!hex || hex[0] !== '#' || hex.length !== 7) return hex;
@@ -19,6 +22,20 @@ function shade(hex, amt) {
   let r = (n >> 16) + amt, g = ((n >> 8) & 255) + amt, b = (n & 255) + amt;
   r = Math.max(0, Math.min(255, r)); g = Math.max(0, Math.min(255, g)); b = Math.max(0, Math.min(255, b));
   return `rgb(${r},${g},${b})`;
+}
+
+// modo leve (Smart TV / KABUM_LITE): pula só os detalhes de acabamento mais finos
+function artLite() { return (typeof TV !== 'undefined' && TV) || !!window.KABUM_LITE; }
+// "corpo de borracha": respira parado e estica/achata no passo (pivô nos pés, ~s*0.3 abaixo do centro)
+// devolve [escalaX, escalaY, inclinação]
+function artSquash(t, moving, side) {
+  if (moving) {
+    const k = Math.abs(Math.sin(t * 14));        // 0 = pé no chão, 1 = no alto do pulinho
+    const st = (k - 0.4) * 0.075;                // achata ao pisar, estica no ar
+    return [1 - st * 0.8, 1 + st, side * 0.07];  // de lado: inclina para a frente
+  }
+  const br = Math.sin(t * 3) * 0.014;      // respiração
+  return [1 - br * 0.6, 1 + br, 0];
 }
 
 // ---- Proporções de cada bicho (base redondinha da versão inicial, com pequenas variações) ----
@@ -57,18 +74,28 @@ function drawCharacter(ctx, ch, x, y, s, o = {}) {
   ctx.save();
   ctx.globalAlpha = o.alpha == null ? 1 : o.alpha;
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  const lite = artLite();
   const lk = 1 - Math.min(0.5, (o.lift || 0) / s); // lift: pulando (a sombra fica no chão e encolhe)
-  ctx.beginPath(); ctx.ellipse(x, y + s * 0.32, s * 0.3 * lk, s * 0.1 * lk, 0, 0, Math.PI * 2); ctx.fill();
+  // sombra no chão em duas camadas (borda suave + miolo), encolhe no alto do pulinho
+  const bk = 1 - (bob / s) * 1.6;
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  ctx.beginPath(); ctx.ellipse(x, y + s * 0.32, s * 0.32 * lk * bk, s * 0.105 * lk * bk, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.2)';
+  ctx.beginPath(); ctx.ellipse(x, y + s * 0.32, s * 0.22 * lk * bk, s * 0.065 * lk * bk, 0, 0, Math.PI * 2); ctx.fill();
   ctx.translate(x, y - bob - (o.lift || 0));
   if (o.squash) ctx.scale(1 + o.squash, 1 - o.squash);
+  const side = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
+  const back = dir === 'up';
+  if (!o.dead) { // respira parado; estica e achata andando (pivô nos pés)
+    const [qx, qy, lean] = artSquash(t, moving, side);
+    ctx.translate(0, s * 0.3); ctx.rotate(lean); ctx.scale(qx, qy); ctx.translate(0, -s * 0.3);
+  }
   const F = (fill, path) => { ctx.fillStyle = fill; ctx.beginPath(); path(); ctx.fill(); ctx.strokeStyle = ol; ctx.lineWidth = lw; ctx.stroke(); };
+  const FO = (fill, path) => { ctx.fillStyle = fill; ctx.beginPath(); path(); ctx.fill(); ctx.strokeStyle = ol; ctx.lineWidth = Math.max(1.5, lw * 1.35); ctx.stroke(); }; // contorno externo mais grosso
   const K = ch.kind, sh = ANIMAL_SHAPE[K];
   const R = s * 0.27, cy = s * 0.02;
   const C = ch.color, D = ch.dark, L = ch.light;
   const step = moving ? Math.sin(t * 14) : 0;
-  const side = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
-  const back = dir === 'up';
   const bw = R * sh.body[0], bh = R * sh.body[1];
 
   // ---- rabos e asas (atrás do corpo) ----
@@ -136,7 +163,11 @@ function drawCharacter(ctx, ch, x, y, s, o = {}) {
   const bodyC = K === 'turtle' ? D : C;
   const grad = ctx.createRadialGradient(-R * 0.4, cy - R * 0.5, R * 0.1, 0, cy, R * 1.3);
   grad.addColorStop(0, shade(bodyC, 55)); grad.addColorStop(1, shade(bodyC, -40));
-  F(grad, () => bodyPath(ctx, K, R, cy));
+  FO(grad, () => bodyPath(ctx, K, R, cy));
+  if (!lite && K !== 'sheep') { // luz de borda (contraluz) embaixo/à direita do corpo
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = Math.max(0.8, s * 0.013);
+    ctx.beginPath(); ctx.ellipse(0, cy, bw * 0.86, bh * 0.86, 0, -0.1, Math.PI * 0.45); ctx.stroke();
+  }
   if (K === 'turtle') { // desenho do casco (hexágonos)
     ctx.save(); ctx.beginPath(); bodyPath(ctx, K, R, cy); ctx.clip();
     ctx.strokeStyle = shade(D, -55); ctx.lineWidth = lw;
@@ -167,6 +198,14 @@ function drawCharacter(ctx, ch, x, y, s, o = {}) {
     for (const [px, py] of [[-0.4, -0.1], [0.3, 0.25], [0.1, -0.45], [-0.2, 0.5]]) { ctx.beginPath(); ctx.arc(px * bw, cy + py * bh, R * 0.13, Math.PI * 0.9, Math.PI * 2.1); ctx.stroke(); }
   }
 
+  // sombra de contato da cabeça sobre o corpo (logo abaixo do queixo)
+  { // tingida com a cor escura do bicho (fica natural na barriga clarinha)
+    const hb = cy - R * 0.95 + R * 0.88 * sh.head * (K === 'frog' ? 0.88 : K === 'cat' ? 0.93 : 0.95), a0 = ctx.globalAlpha;
+    ctx.globalAlpha = a0 * (K === 'sheep' ? 0.22 : 0.32); ctx.fillStyle = K === 'sheep' ? D : shade(D, -30);
+    ctx.beginPath(); ctx.ellipse(side * R * 0.1, hb, bw * 0.6, R * 0.17, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = a0;
+  }
+
   // ---- bracinhos ----
   for (const sx of [-1, 1]) {
     ctx.save(); ctx.translate(sx * bw * 0.9, cy - bh * 0.15); ctx.rotate(sx * (0.5 + step * 0.4));
@@ -181,7 +220,9 @@ function drawCharacter(ctx, ch, x, y, s, o = {}) {
 
   // ---- cabeça ----
   const HR = R * 0.88 * sh.head, hy = cy - R * 0.95;
-  if (back) { drawTop(ctx, ch, hy, HR, t, F); drawHeadBack(ctx, ch, hy, HR, F); ctx.restore(); return; }
+  // a cabeça balança de leve sobre o pescoço (atrasada em relação ao passo; parada, inclina devagar)
+  if (!o.dead) { const nk = hy + HR * 0.9, tilt = moving ? -Math.sin(t * 14 - 0.6) * 0.035 : Math.sin(t * 1.3) * 0.025; ctx.translate(0, nk); ctx.rotate(tilt); ctx.translate(0, -nk); }
+  if (back) { drawTop(ctx, ch, hy, HR, t, F); drawHeadBack(ctx, ch, hy, HR, FO); headShine(ctx, K, HR, hy, s, lite); ctx.restore(); return; }
   const lookX = side * HR * 0.22;
   if (K === 'cat') for (const sx of [-1, 1]) F(C, () => { ctx.moveTo(sx * HR * 0.95, hy + HR * 0.05); ctx.lineTo(sx * HR * 1.32, hy + HR * 0.3); ctx.lineTo(sx * HR * 1.05, hy + HR * 0.36); ctx.lineTo(sx * HR * 1.25, hy + HR * 0.55); ctx.lineTo(sx * HR * 0.85, hy + HR * 0.6); ctx.closePath(); }); // tufos da bochecha
   if (K === 'frog') for (const sx of [-1, 1]) F(shade(C, 15), () => ctx.arc(sx * HR * 0.52, hy - HR * 0.62, HR * 0.38, 0, Math.PI * 2)); // calombos dos olhos
@@ -189,7 +230,7 @@ function drawCharacter(ctx, ch, x, y, s, o = {}) {
   const hg = ctx.createRadialGradient(-HR * 0.4, hy - HR * 0.5, HR * 0.1, 0, hy, HR * 1.3);
   const headC = K === 'sheep' ? L : C;
   hg.addColorStop(0, shade(headC, 60)); hg.addColorStop(1, shade(headC, -35));
-  F(hg, () => headPath(ctx, K, HR, hy));
+  FO(hg, () => headPath(ctx, K, HR, hy));
   if (K === 'penguin') { // touquinha de lã por cima da cabeça
     F('#ff5a6a', () => { ctx.moveTo(-HR * 0.8, hy - HR * 0.45); ctx.quadraticCurveTo(0, hy - HR * 1.5, HR * 0.8, hy - HR * 0.45); ctx.quadraticCurveTo(0, hy - HR * 0.62, -HR * 0.8, hy - HR * 0.45); ctx.closePath(); });
     ctx.strokeStyle = '#d23a4a'; ctx.lineWidth = lw; for (const k of [-0.4, 0, 0.4]) { ctx.beginPath(); ctx.moveTo(k * HR, hy - HR * 0.58); ctx.lineTo(k * HR * 0.8, hy - HR * 0.95); ctx.stroke(); }
@@ -213,7 +254,8 @@ function drawCharacter(ctx, ch, x, y, s, o = {}) {
 
   ctx.save(); ctx.translate(lookX, 0);
   // olhos grandes e brilhantes
-  const blink = (Math.floor(t * 10) % 37 === 0);
+  // piscada em 3 quadros: meio fechado -> fechado -> meio fechado
+  const bp = Math.floor(t * 14 + 20) % 52, blink = bp === 0, half = bp === 1 || bp === 51;
   const ex = HR * sh.eye[0], ey = hy + HR * sh.eye[1];
   const er = K === 'sheep' ? 0.85 : K === 'frog' ? 1.0 : 1.0;
   for (const sx of [-1, 1]) {
@@ -226,6 +268,7 @@ function drawCharacter(ctx, ch, x, y, s, o = {}) {
       ctx.strokeStyle = '#222'; ctx.lineWidth = s * 0.025;
       ctx.beginPath(); ctx.arc(exx, ey, HR * 0.15, 0.2, Math.PI - 0.2); ctx.stroke();
     } else {
+      if (half) { const pv = ey + HR * 0.18; ctx.save(); ctx.translate(exx, pv); ctx.scale(1, 0.42); ctx.translate(-exx, -pv); } // meio da piscada: olho achatado
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(exx, ey, HR * 0.24 * er, HR * 0.29 * er, 0, 0, Math.PI * 2); ctx.fill();
       const px = exx + lookX * 0.3;
       if (K === 'cat') { // olho de gato verde com pupila fininha
@@ -241,8 +284,9 @@ function drawCharacter(ctx, ch, x, y, s, o = {}) {
         eg.addColorStop(0, K === 'fox' ? '#7a4a20' : K === 'dragon' ? '#b0401a' : K === 'dog' ? '#9a5a24' : '#4a3a5a'); eg.addColorStop(1, '#14101e');
         ctx.fillStyle = eg; ctx.beginPath(); ctx.ellipse(px, ey + HR * 0.05, HR * 0.16 * er, HR * 0.2 * er, 0, 0, Math.PI * 2); ctx.fill();
       }
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px - HR * 0.06, ey - HR * 0.04, HR * 0.07, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(px + HR * 0.06, ey + HR * 0.12, HR * 0.035, 0, Math.PI * 2); ctx.fill();
+      // reflexo principal grande + um secundário pequeno
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(px - HR * 0.065, ey - HR * 0.045, HR * 0.08, HR * 0.09, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(px + HR * 0.065, ey + HR * 0.12, HR * 0.04, 0, Math.PI * 2); ctx.fill();
       if (K === 'dog') { // pálpebra caída só no cantinho de fora (cansadinho) e olheira
         const lid = 0.1 + Math.sin(t * 0.8) * 0.03; // só um pouquinho cansado
         ctx.save(); ctx.beginPath(); ctx.ellipse(exx, ey, HR * 0.24 * er, HR * 0.29 * er, 0, 0, Math.PI * 2); ctx.clip();
@@ -253,7 +297,11 @@ function drawCharacter(ctx, ch, x, y, s, o = {}) {
         ctx.strokeStyle = 'rgba(232,150,70,0.8)'; ctx.lineWidth = s * 0.009; // olheira
         ctx.beginPath(); ctx.arc(exx, ey + HR * 0.1, HR * 0.24, 0.55, Math.PI - 0.55); ctx.stroke();
       }
+      // linha da pálpebra de cima: olho bem definido mesmo pequeno
+      ctx.strokeStyle = '#2a1b22'; ctx.lineWidth = Math.max(1, s * 0.016);
+      ctx.beginPath(); ctx.ellipse(exx, ey, HR * 0.24 * er, HR * 0.29 * er, 0, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
       if (K === 'cat' || K === 'fox') { ctx.strokeStyle = '#2a1b22'; ctx.lineWidth = s * 0.012; ctx.beginPath(); ctx.moveTo(exx + sx * HR * 0.2, ey - HR * 0.12); ctx.lineTo(exx + sx * HR * 0.32, ey - HR * 0.2); ctx.stroke(); } // cílio de lado
+      if (half) ctx.restore();
     }
   }
   ctx.fillStyle = 'rgba(255,110,140,0.45)';
@@ -308,9 +356,23 @@ function drawCharacter(ctx, ch, x, y, s, o = {}) {
     ctx.beginPath(); ctx.arc(0, hy + HR * 0.25, HR * 0.2, 0.3, Math.PI - 0.3); ctx.stroke();
   }
   ctx.restore();
-  ctx.fillStyle = 'rgba(255,255,255,0.4)';
-  ctx.beginPath(); ctx.ellipse(-HR * 0.45, hy - HR * 0.5, HR * 0.25, HR * 0.12, -0.6, 0, Math.PI * 2); ctx.fill();
+  headShine(ctx, K, HR, hy, s, lite);
   ctx.restore();
+}
+
+// acabamento de luz da cabeça dos bichinhos: brilho especular no alto (mancha suave + pontinho forte)
+// e luz de borda (contraluz) no lado de baixo/direita
+function headShine(ctx, K, HR, hy, s, lite) {
+  const rx = HR * (K === 'frog' ? 1.15 : K === 'cat' ? 1.1 : 1.05), ry = HR * (K === 'frog' ? 0.88 : K === 'cat' ? 0.93 : 0.95);
+  // (no sapo os olhos ficam no alto da cabeça: o brilho desce para a lateral)
+  const fx = K === 'frog' ? -0.78 : -0.45, fy = K === 'frog' ? -0.24 : -0.5, fr = K === 'frog' ? -1.1 : -0.6;
+  ctx.fillStyle = 'rgba(255,255,255,0.38)';
+  ctx.beginPath(); ctx.ellipse(HR * fx, hy + HR * fy, HR * 0.27, HR * 0.13, fr, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.beginPath(); ctx.ellipse(HR * (fx - 0.06), hy + HR * (fy + 0.04), HR * 0.08, HR * 0.045, fr, 0, Math.PI * 2); ctx.fill();
+  if (lite) return;
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = Math.max(0.8, s * 0.013);
+  ctx.beginPath(); ctx.ellipse(0, hy, rx * 0.87, ry * 0.87, 0, -0.05, Math.PI * 0.42); ctx.stroke();
 }
 
 function drawTop(ctx, ch, hy, HR, t, F) {

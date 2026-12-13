@@ -220,6 +220,7 @@ const Online = (() => {
       ru: (g.runaways || []).map(r => [r.kind, r2(r.x), r2(r.y), r.dx, r.dy, r2(r.t), r.ko ? 1 : 0, r.dir || null, r.color || null]),
       es: g.eggSeed || 0, // cor de cada ovo (g.eggKind)
       pu: (g.pushes || []).map(q => [q.x, q.y, q.dx, q.dy, r2(q.t)]),
+      pt: (g.portals || []).map(o => [o.x, o.y, o.k]),
     };
   }
   function sendView(now) {

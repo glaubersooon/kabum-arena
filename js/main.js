@@ -9,7 +9,7 @@
   let tvLevel = 0;
   function resize() {
     W = window.innerWidth; H = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, 3); // celular: resolução cheia (personagens nítidos)
     if (TV) dpr = Math.min(1, TV_RES[tvLevel] / Math.max(W, H * 16 / 9));
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     // tela do tamanho exato da área visível (no navegador do celular a barra de endereço ocupa parte da altura)
@@ -44,7 +44,28 @@
 
   // aparelho lento (TV): o quadro demora mais, então a partida anda em passinhos de até 1/30 s
   // para o jogo não ficar em câmera lenta (antes o tempo de cada quadro era cortado em 1/30 s)
+  // botão "acelerar" (aparece quando só sobraram NPCs)
+  function drawFastBtn(ctx, W, H) {
+    const s = Math.min(W, H), ff = App.ff || 1, M = typeof Toque !== 'undefined' ? Toque.margins(W, H) : { bottom: 0 };
+    const bw = Math.min(W * 0.6, s * 0.42), bh = Math.max(34, s * 0.07), bx = W / 2 - bw / 2, by = H - M.bottom - bh - s * 0.02;
+    const pulse = 0.85 + Math.sin(App.t * 5) * 0.15;
+    ctx.save(); ctx.globalAlpha = 0.9;
+    UI.button(ctx, bx, by, bw, bh, ff === 1 ? '⏩ ACELERAR' : ff === 2 ? '⏩⏩ RÁPIDO 2x' : '⏩⏩⏩ RÁPIDO 4x', ff > 1, App.t * pulse, { c1: '#7ad7ff', c2: '#2f7bdf', glow: '#7ad7ff' });
+    ctx.restore();
+    if (!(typeof Toque !== 'undefined' && Toque.active)) UI.fit(ctx, 'Aperte A para acelerar', W / 2, by - s * 0.012, bw * 1.2, s * 0.022, '#ffffffcc', 'bold', 'center', '#120a24');
+    if (typeof Toque !== 'undefined') Toque.zone(bx - 6, by - 6, bw + 12, bh + 12, () => { App.ffTap = true; });
+  }
   function gameUpdate(dt) {
+    // câmera lenta no começo do fim da rodada (o golpe final fica dramático)
+    const g0 = App.game; if (g0 && g0.phase === 'end' && g0.phaseT > 2.8) dt *= 0.35;
+    // só NPCs jogando (todo mundo de verdade já saiu): A, ou o botão na tela, acelera 2x / 4x
+    App.ffOn = !!(g0 && g0.phase === 'play' && !g0.players.some(p => !p.cpu && (p.alive || p.ghost)));
+    if (!App.ffOn) App.ff = 1;
+    else {
+      for (const d of Input.list()) if (Input.pressed(d.id, 'bomb') || Input.pressed(d.id, 'confirm')) App.ffTap = true;
+      if (App.ffTap) { App.ffTap = false; App.ff = App.ff === 1 ? 2 : App.ff === 2 ? 4 : 1; Audio2.sfx.move(); }
+      dt *= App.ff || 1;
+    }
     const n = Math.max(1, Math.ceil(dt / 0.034 - 0.01)), step = dt / n;
     for (let k = 0; k < n && App.scene === 'game'; k++) gameStep(step, k === 0);
   }
@@ -83,9 +104,11 @@
     g.update(dt, intents);
     if (g.phase === 'end' && g.phaseT <= 0) {
       const M = App.match;
-      if (g.result.winner) M.wins[g.result.winner.slot]++;
+      M.stats = M.stats || {};
+      for (const k in g.stats) { const A = M.stats[k] || (M.stats[k] = { k: 0, b: 0, i: 0, d: 0 }); for (const f in g.stats[k]) A[f] += g.stats[k][f]; }
+      if (g.result.winner) { if (g.result.team !== undefined) { for (const p of M.players) if (p.slot % 2 === g.result.team) M.wins[p.slot]++; } else M.wins[g.result.winner.slot]++; }
       const champ = M.players.find(p => M.wins[p.slot] >= M.needWins);
-      if (champ) { App.champ = champ; App.champT = App.t; App.confetti = []; App.fw = []; Audio2.music(false); Audio2.sfx.win(); goto('champion'); }
+      if (champ) { saveRecords(M, champ); App.champ = champ; App.champT = App.t; App.confetti = []; App.fw = []; Audio2.music(false); Audio2.sfx.win(); goto('champion'); }
       else nextRound();
     }
   }
@@ -94,7 +117,7 @@
     title: [titleUpdate, titleDraw],
     select: [selectUpdate, selectDraw],
     rules: [rulesUpdate, rulesDraw],
-    game: [gameUpdate, (c, w, h) => Render.draw(c, App.game, w, h)],
+    game: [gameUpdate, (c, w, h) => { Render.draw(c, App.game, w, h); if (App.ffOn) drawFastBtn(c, w, h); }],
     pause: [pauseUpdate, pauseDraw],
     champion: [championUpdate, championDraw],
     pads: [padsUpdate, padsDraw],
@@ -102,11 +125,16 @@
     items: [itemsUpdate, itemsDraw],
     cpupick: [cpuPickUpdate, cpuPickDraw],
     som: [somUpdate, somDraw],
+    premios: [awardsUpdate, awardsDraw],
+    recordes: [recordsUpdate, recordsDraw],
+    demo: [demoUpdate, demoDraw],
+    editar: [Personalizar.editUpdate, Personalizar.editDraw],
+    pedidos: [Personalizar.pedUpdate, Personalizar.pedDraw],
   };
 
   // telas com botão de voltar no celular ('title' = volta direto para o título)
-  const BACK_SCENES = { select: 1, rules: 1, items: 1, cpupick: 1, som: 1, help: 'title', pads: 'title' };
-  const MENU_MUSIC = { title: 1, select: 1, rules: 1, items: 1, cpupick: 1, help: 1, pads: 1, som: 1 };
+  const BACK_SCENES = { select: 1, rules: 1, items: 1, cpupick: 1, som: 1, help: 'title', pads: 'title', editar: 'title', pedidos: 'title', recordes: 'title' };
+  const MENU_MUSIC = { title: 1, select: 1, rules: 1, items: 1, cpupick: 1, help: 1, pads: 1, som: 1, editar: 1, pedidos: 1, recordes: 1, demo: 1 };
 
   // saiu do jogo (bloqueou a tela, foi para outro app/aba, minimizou ou clicou fora da janela):
   // a partida pausa sozinha e o som para; ao voltar, fica na tela de pausa esperando "Continuar"
@@ -132,7 +160,7 @@
     try {
       const before = App.scene;
       scenes[App.scene][0](dt);
-      if (App.scene !== before) App.fade = 1;
+      if (App.scene !== before) { App.fade = 1; App.sceneT = App.t + (before === "game" || App.scene === "pause" ? 0 : 0.22); App.fadeDark = before === 'game' || before === 'pause' || App.scene === 'pause' || App.scene === '__foto'; if (!App.fadeDark && App.scene !== 'game' && Audio2.sfx.whoosh) try { Audio2.sfx.whoosh(); } catch (e) {} }
       if (tq) Toque.clearZones();
       scenes[App.scene][1](ctx, W, H);
       // botão de voltar no canto das telas de menu (toque no celular, clique no PC)
@@ -140,9 +168,13 @@
       // celular: botãozinho de pôr o jogo na tela inicial (canto da tela de título)
       if (App.scene === 'title' && typeof Instalar !== 'undefined') Instalar.draw(ctx, W, H);
       // música do menu nas telas de menu (e na festa do campeão, depois da fanfarra)
-      if (MENU_MUSIC[App.scene] || (App.scene === 'champion' && App.t - App.champT > 3.5)) Audio2.want('menu');
+      if (MENU_MUSIC[App.scene] || App.scene === 'premios' || (App.scene === 'champion' && App.t - App.champT > 3.5)) Audio2.want('menu');
+      Personalizar.overlay(ctx, W, H);
       // transição suave entre telas
-      if (App.fade > 0) { ctx.fillStyle = `rgba(8,6,20,${App.fade})`; ctx.fillRect(0, 0, W, H); App.fade = Math.max(0, App.fade - dt * 4); }
+      if (App.fade > 0) {
+        if (App.fadeDark) { ctx.fillStyle = `rgba(8,6,20,${App.fade})`; ctx.fillRect(0, 0, W, H); App.fade = Math.max(0, App.fade - dt * 4); }
+        else { UI.wipe(ctx, W, H, App.fade); App.fade = Math.max(0, App.fade - dt * 1.9); }
+      }
     } catch (e) { console.error(e); }
     requestAnimationFrame(frame);
   }

@@ -13,21 +13,29 @@ const Toque = (() => {
   const CSS = `
   #toque { position: fixed; inset: 0; pointer-events: none; z-index: 5; font-family: "Segoe UI", system-ui, sans-serif; -webkit-user-select: none; user-select: none; touch-action: none; }
   #toque > * { pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
-  #tq-dpad { position: absolute; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.10), rgba(255,255,255,.03)); }
-  #tq-dpad .seta { position: absolute; width: 34%; height: 34%; border-radius: 18%; background: linear-gradient(rgba(70,62,150,.85), rgba(40,32,100,.85));
-    box-shadow: 0 4px 0 rgba(15,10,50,.8), inset 0 2px 0 rgba(255,255,255,.2); display: flex; align-items: center; justify-content: center; color: #e4e6ff; }
-  #tq-dpad .seta.on { background: linear-gradient(#ffe27a, #ffb02e); color: #2a1400; transform: translateY(3px); box-shadow: 0 1px 0 #b36b00; }
-  #tq-dpad .c { position: absolute; left: 33%; top: 33%; width: 34%; height: 34%; background: rgba(40,32,100,.85); border-radius: 12%; }
-  #tq-up { left: 33%; top: 0; } #tq-down { left: 33%; bottom: 0; } #tq-left { left: 0; top: 33%; } #tq-right { right: 0; top: 33%; }
+  /* direcional: quatro teclas separadas, com "altura" (borda de baixo escura) que afundam ao tocar */
+  #tq-dpad { position: absolute; border-radius: 50%; background: radial-gradient(circle, rgba(20,14,60,.42) 0 58%, rgba(20,14,60,0) 72%); }
+  #tq-dpad .seta { position: absolute; width: 31%; height: 31%; border-radius: 22%; display: flex; align-items: center; justify-content: center; color: #eef0ff;
+    background: linear-gradient(180deg, #8a80f0 0%, #5a4fd0 45%, #4136a8 100%);
+    box-shadow: 0 7px 0 #221a6a, 0 10px 12px rgba(0,0,0,.35), inset 0 3px 0 rgba(255,255,255,.35), inset 0 -4px 0 rgba(0,0,0,.18);
+    text-shadow: 0 2px 0 rgba(0,0,0,.45); transition: transform .05s, box-shadow .05s, background .05s; }
+  #tq-dpad .seta.on { background: linear-gradient(180deg, #fff08a, #ffc23a 50%, #f09a10); color: #3a1c00; text-shadow: none; transform: translateY(6px);
+    box-shadow: 0 1px 0 #9a5a00, 0 2px 4px rgba(0,0,0,.3), inset 0 3px 6px rgba(0,0,0,.25); }
+  #tq-dpad .c { position: absolute; left: 39%; top: 39%; width: 22%; height: 22%; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #4a4290, #241c62); box-shadow: inset 0 2px 4px rgba(0,0,0,.5); }
+  #tq-up { left: 34.5%; top: 0; } #tq-down { left: 34.5%; bottom: 0; } #tq-left { left: 0; top: 34.5%; } #tq-right { right: 0; top: 34.5%; }
+  /* botões redondos: topo brilhante + borda grossa embaixo; ao tocar, afundam */
   #toque .bt { position: absolute; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-direction: column; font-weight: 900; color: #fff;
-    box-shadow: 0 5px 0 rgba(0,0,0,.45), inset 0 3px 0 rgba(255,255,255,.3); line-height: 1; opacity: .88; }
+    line-height: 1; opacity: .93; text-shadow: 0 2px 0 rgba(0,0,0,.4); transition: transform .05s, box-shadow .05s, filter .05s; }
   #toque .bt small { font-size: .32em; font-weight: 800; margin-top: 2px; }
-  #toque .bt.on { transform: translateY(4px); box-shadow: 0 1px 0 rgba(0,0,0,.45); filter: brightness(1.25); }
-  #tq-A { background: radial-gradient(circle at 35% 30%, #7dff8f, #1fae3c); }
-  #tq-B { background: radial-gradient(circle at 35% 30%, #ff8a9a, #d2263f); }
-  #tq-L { background: radial-gradient(circle at 35% 30%, #8ad8ff, #2a7fd0); }
-  #tq-S { border-radius: 99px; background: rgba(59,52,128,.9); }
-  #tq-S.on { transform: translateY(3px); }
+  #toque .bt.on { transform: translateY(7px); filter: brightness(1.18); }
+  #tq-A { background: radial-gradient(circle at 35% 28%, #b4ffbe 0, #52e06a 30%, #1fae3c 70%, #168a2e 100%); box-shadow: 0 8px 0 #0c5a1e, 0 12px 14px rgba(0,0,0,.4), inset 0 4px 0 rgba(255,255,255,.4), inset 0 -5px 0 rgba(0,0,0,.15); }
+  #tq-A.on { box-shadow: 0 1px 0 #0c5a1e, 0 2px 4px rgba(0,0,0,.35), inset 0 4px 8px rgba(0,0,0,.25); }
+  #tq-B { background: radial-gradient(circle at 35% 28%, #ffc0c8 0, #ff6a80 32%, #d2263f 72%, #a8182e 100%); box-shadow: 0 7px 0 #6a0c1a, 0 10px 12px rgba(0,0,0,.4), inset 0 3px 0 rgba(255,255,255,.4), inset 0 -4px 0 rgba(0,0,0,.15); }
+  #tq-B.on { box-shadow: 0 1px 0 #6a0c1a, 0 2px 4px rgba(0,0,0,.35), inset 0 4px 8px rgba(0,0,0,.25); }
+  #tq-L { background: radial-gradient(circle at 35% 28%, #c8eeff 0, #6ac4ff 32%, #2a7fd0 72%, #1d62a8 100%); box-shadow: 0 7px 0 #0e3a6a, 0 10px 12px rgba(0,0,0,.4), inset 0 3px 0 rgba(255,255,255,.4), inset 0 -4px 0 rgba(0,0,0,.15); }
+  #tq-L.on { box-shadow: 0 1px 0 #0e3a6a, 0 2px 4px rgba(0,0,0,.35), inset 0 4px 8px rgba(0,0,0,.25); }
+  #tq-S { border-radius: 99px; background: linear-gradient(180deg, #6a62c8, #3b3480); box-shadow: 0 5px 0 #1c1650, 0 7px 8px rgba(0,0,0,.35), inset 0 2px 0 rgba(255,255,255,.3); }
+  #tq-S.on { transform: translateY(5px); box-shadow: 0 0 0 #1c1650, inset 0 3px 6px rgba(0,0,0,.3); }
   #toque svg { pointer-events: none; }
   #toque.menu #tq-L { display: none; }
   #tq-A .bomba { position: relative; width: 66%; aspect-ratio: 1; margin-top: -4%; pointer-events: none; }
@@ -36,22 +44,22 @@ const Toque = (() => {
   #tq-B .linha { display: flex; align-items: center; gap: .08em; pointer-events: none; } #tq-B .linha svg { width: .7em; height: .7em; }
   /* celular deitado: direcional à esquerda, botões à direita, a arena no meio */
   @media (orientation: landscape) {
-    #tq-dpad { left: 2vmin; bottom: 4vmin; width: 42vmin; height: 42vmin; max-width: 280px; max-height: 280px; }
-    #tq-dpad .seta { font-size: 5.5vmin; }
-    #tq-A { right: 3vmin; bottom: 7vmin; width: 24vmin; height: 24vmin; font-size: 8vmin; }
-    #tq-B { right: 27vmin; bottom: 2vmin; width: 15vmin; height: 15vmin; font-size: 5.5vmin; }
-    #tq-L { right: 26vmin; bottom: 19vmin; width: 15vmin; height: 15vmin; font-size: 4.2vmin; }
-    #tq-S { left: 6vmin; bottom: 50vmin; width: 22vmin; height: 8vmin; font-size: 3.4vmin; }
+    #tq-dpad { left: 2vmin; bottom: 4vmin; width: 44vmin; height: 44vmin; max-width: 300px; max-height: 300px; }
+    #tq-dpad .seta { font-size: 6vmin; }
+    #tq-A { right: 3vmin; bottom: 8vmin; width: 25vmin; height: 25vmin; font-size: 8vmin; }
+    #tq-B { right: 29vmin; bottom: 3vmin; width: 15vmin; height: 15vmin; font-size: 5.5vmin; }
+    #tq-L { right: 28vmin; bottom: 21vmin; width: 15vmin; height: 15vmin; font-size: 4.2vmin; }
+    #tq-S { left: 9vmin; bottom: 52vmin; width: 22vmin; height: 8vmin; font-size: 3.4vmin; }
   }
-  /* celular em pé: arena em cima, controles embaixo */
+  /* celular em pé: arena em cima, controles embaixo (maiores e mais espaçados) */
   @media (orientation: portrait) {
-    #tq-dpad { left: 3vw; bottom: 3vh; width: 44vw; height: 44vw; }
-    #tq-dpad .seta { font-size: 6vw; }
-    #tq-A { right: 4vw; bottom: calc(3vh + 9vw); width: 25vw; height: 25vw; font-size: 8.5vw; }
-    #tq-B { right: 31vw; bottom: 3vh; width: 16vw; height: 16vw; font-size: 6vw; }
-    #tq-L { right: 30vw; bottom: calc(3vh + 20vw); width: 16vw; height: 16vw; font-size: 4.4vw; }
-    #tq-S { left: 50%; transform: translateX(-50%); bottom: calc(3vh + 47vw); width: 24vw; height: 8vw; font-size: 3.6vw; }
-    #tq-S.on { transform: translateX(-50%) translateY(3px); }
+    #tq-dpad { left: 2vw; bottom: 3vh; width: 49vw; height: 49vw; }
+    #tq-dpad .seta { font-size: 6.5vw; }
+    #tq-A { right: 3vw; bottom: calc(3vh + 10vw); width: 25vw; height: 25vw; font-size: 8.5vw; }
+    #tq-B { right: 29vw; bottom: 3vh; width: 16vw; height: 16vw; font-size: 6vw; }
+    #tq-L { right: 28.5vw; bottom: calc(3vh + 21vw); width: 16vw; height: 16vw; font-size: 4.4vw; }
+    #tq-S { left: 50%; transform: translateX(-50%); bottom: calc(3vh + 50vw); width: 24vw; height: 8vw; font-size: 3.6vw; }
+    #tq-S.on { transform: translateX(-50%) translateY(5px); }
   }`;
 
   const HTML = `
@@ -163,7 +171,7 @@ const Toque = (() => {
     if (!active) return { x: 0, bottom: 0 };
     const vmin = Math.min(W, H) / 100;
     if (W > H) return { x: Math.min(W * 0.3, Math.max(46 * vmin, 41 * vmin + 15)), bottom: 0 };
-    return { x: 0, bottom: W * 0.5 + H * 0.06 };
+    return { x: 0, bottom: W * 0.6 + H * 0.03 };
   }
 
   if (active) {

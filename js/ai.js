@@ -70,7 +70,7 @@ const AI = (() => {
   // CPU no carrinho da Vingança: vai até ficar alinhada com alguém e arremessa.
   // Guarda o alvo escolhido e só troca se aparecer um bem melhor (antes ficava indo e voltando).
   function thinkGhost(g, p) {
-    const gh = p.ghost, n = RING.length, enemies = g.players.filter(q => q.alive), lv = p.level;
+    const gh = p.ghost, n = RING.length, enemies = g.players.filter(q => q.alive && !(g.opts.teams && q.team === p.team)), lv = p.level;
     if (!enemies.length) return {};
     const scoreAt = i => {
       const spot = g.ghostTarget(p, i); if (!spot) return null;
@@ -110,7 +110,7 @@ const AI = (() => {
     // detona bombas remotas quando é seguro (fácil esquece às vezes)
     const mine = g.bombs.filter(b => b.owner === p && b.type === 'remote' && !b.air);
     if (mine.length && !mine.some(b => inBlast(g, b, cx, cy)) && (lv > 1 || Math.random() < 0.02)) {
-      const foes = g.players.filter(q => q.alive && q !== p);
+      const foes = g.players.filter(q => q.alive && q !== p && !(g.opts.teams && q.team === p.team));
       if (mine.some(b => g.t - b.born > 2.2 || foes.some(e => inBlast(g, b, Math.round(e.x), Math.round(e.y))))) out.special = true;
     }
     const danger = dangerMap(g);
@@ -165,7 +165,7 @@ const AI = (() => {
       if (best) { a.fleeing = true; setTarget(a, r, cx, cy, best); return; }
     }
     const r = bfs(g, p, cx, cy, danger, speed, false);
-    const enemies = g.players.filter(q => q.alive && q !== p);
+    const enemies = g.players.filter(q => q.alive && q !== p && !(g.opts.teams && q.team === p.team));
     let best = null, bestScore = -1e9;
     for (const [x, y] of r.order) {
       const dist = r.dist[y][x];
@@ -181,11 +181,13 @@ const AI = (() => {
       }
       let hit = 0;
       for (const e of enemies) if (inBlast(g, { x, y, fire: p.fire }, Math.round(e.x), Math.round(e.y))) hit++;
+      let friend = 0; // modo Times: não bota bomba pegando alguém do próprio time
+      if (g.opts.teams) for (const q of g.players) if (q.alive && q !== p && q.team === p.team && inBlast(g, { x, y, fire: p.fire }, Math.round(q.x), Math.round(q.y))) friend++;
       const canBomb = p.active < p.maxBombs && p.curse !== 'nobomb';
       if (canBomb) score += soft * 4 + hit * C.hit;
       // perseguir inimigo quando não há mais blocos
       if (enemies.length) { const e = enemies[0]; score -= (Math.abs(e.x - x) + Math.abs(e.y - y)) * C.chase; }
-      if (score > bestScore) { bestScore = score; best = { x, y, bomb: canBomb && (soft > 0 || hit > 0) && !item }; }
+      if (score > bestScore) { bestScore = score; best = { x, y, bomb: canBomb && (soft > 0 || hit > 0) && !item && !friend }; }
     }
     if (!best) { a.next = null; a.target = null; return; }
     setTarget(a, r, cx, cy, [best.x, best.y]);

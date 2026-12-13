@@ -40,6 +40,7 @@ class Game {
     this.items = grid(null); this.hidden = grid(null); this.flames = grid(null);
     this.bombs = []; this.particles = []; this.pending = []; this.falling = []; this.popups = []; this.flying = []; this.runaways = []; this.pushes = [];
     this.t = 0; this.shake = 0;
+    this.stats = {}; // para os prêmios do fim da partida: k = derrubou, b = blocos, i = itens, d = caiu
     this.eggSeed = (Math.random() * 1000) | 0; // define qual bichinho sai de cada ovo (a cor do ovo já mostra)
     this.timeLeft = setup.time;
     this.phase = 'intro'; this.phaseT = 2.2;
@@ -60,9 +61,22 @@ class Game {
       for (let i = 0; i < nItems; i++) this.hidden[softs[i][1]][softs[i][0]] = pool[(Math.random() * pool.length) | 0];
     }
 
+    // portais mágicos (regra opcional): dois pares de portais; entrou num, sai no outro do mesmo par
+    this.portals = [];
+    if (this.opts.portals) {
+      const C2 = COLS >> 1, R2 = ROWS >> 1;
+      const pairs = [[[3, R2], [COLS - 4, R2]], [[C2, 3], [C2, ROWS - 4]]];
+      pairs.forEach((pr, k) => {
+        if (pr.some(([x, y]) => x < 1 || y < 1 || x > COLS - 2 || y > ROWS - 2 || this.map[y][x] === 1)) return;
+        for (const [x, y] of pr) { this.map[y][x] = 0; this.hidden[y][x] = null; }
+        this.portals.push({ x: pr[0][0], y: pr[0][1], to: this.portals.length + 1, k }, { x: pr[1][0], y: pr[1][1], to: this.portals.length, k });
+      });
+    }
+
     this.players = setup.players.map((ps, i) => {
       const [sx, sy] = SPAWNS[ps.slot];
       const p = { idx: i, slot: ps.slot, ch: ps.ch, device: ps.device, cpu: ps.cpu, level: ps.level || 1, color: PLAYER_COLORS[ps.slot], ai: {} };
+      if (this.opts.teams) { p.team = ps.slot % 2; p.color = TEAM_COLORS[p.team][Math.floor(ps.slot / 2)]; }
       this.resetStats(p);
       Object.assign(p, { x: sx, y: sy, dir: 'down', moving: false, alive: true, deathT: 0, ghost: null, squash: 0, active: 0, stunT: 0 });
       return p;
@@ -208,6 +222,10 @@ class Game {
     const src = { owner: b.owner, revenge: !!b.revenge };
     this.addFlame(b.x, b.y, 'c', false, src);
     for (let k = 0; k < 14; k++) this.particles.push({ x: b.x, y: b.y, vx: (Math.random() - .5) * 6, vy: (Math.random() - .5) * 6, life: 0.6 + Math.random() * .5, max: 1.1, color: Math.random() < .5 ? '#ffb347' : '#666', size: 0.15 + Math.random() * .2, kind: 'smoke' });
+    // onda de choque, clarão e brasinhas subindo (só visual)
+    this.particles.push({ x: b.x, y: b.y, vx: 0, vy: 0, life: .38, max: .38, size: Math.min(4, b.fire), kind: 'ring', color: b.revenge ? '#d9a8ff' : '#ffe6a0' });
+    this.particles.push({ x: b.x, y: b.y, vx: 0, vy: 0, life: .22, max: .22, size: Math.min(4, b.fire), kind: 'flash', color: '#fff' });
+    for (let k = 0; k < 7; k++) this.particles.push({ x: b.x + (Math.random() - .5) * .8, y: b.y + (Math.random() - .5) * .6, vx: (Math.random() - .5) * 1.2, vy: -1.2 - Math.random() * 1.8, life: .9 + Math.random() * .6, max: 1.5, color: Math.random() < .5 ? '#ffd23a' : '#ff7a2a', size: .035 + Math.random() * .03, kind: 'ember' });
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       for (let r = 1; r <= b.fire; r++) {
         const x = b.x + dx * r, y = b.y + dy * r;
@@ -216,7 +234,7 @@ class Game {
         if (this.map[y][x] === 2) {
           this.map[y][x] = 0;
           this.addFlame(x, y, part, b.type !== 'pierce' || r === b.fire, src);
-          this.breakBlock(x, y);
+          this.breakBlock(x, y); this.stat(b.owner).b++;
           if (b.type === 'pierce') continue;
           break;
         }
@@ -251,7 +269,9 @@ class Game {
   // bichinho que nasce do ovo nesta casa (o desenho do ovo usa a mesma conta para pintar a casca)
   eggKind(x, y) { const h = ((x * 73 + y * 151 + (this.eggSeed || 0) * 31) * 2654435761) >>> 0; return MOUNT_KINDS[(h >>> 7) % MOUNT_KINDS.length]; }
 
+  stat(p) { return this.stats[p.slot] || (this.stats[p.slot] = { k: 0, b: 0, i: 0, d: 0 }); }
   pickup(p, type, tx, ty) {
+    this.stat(p).i++;
     // com a caveira, pegar qualquer outro item cura: a caveira sai pulando dele para outro lugar
     if (p.curse && type !== 'skull') {
       p.curse = null; p.curseT = 0;
@@ -352,6 +372,7 @@ class Game {
     if (p.shield) { p.shield = 0; p.invuln = 1.6; Audio2.sfx.shield(); Audio2.voice(p.ch, 'ouch', true); this.burst(p.x, p.y, '#7ef9ff', 18); return; }
     const drops = this.dropList(p);
     p.alive = false; p.deathT = 0; p.curse = null; p.ghost = null; p.stunT = 0;
+    this.stat(p).d++; if (src && src.owner && src.owner !== p) this.stat(src.owner).k++;
     // os itens que ele tinha pegado se espalham pela arena
     const px = Math.round(p.x), py = Math.round(p.y);
     drops.forEach((type, i) => this.flingItem(type, px, py, i > 0));
@@ -394,6 +415,22 @@ class Game {
     }
     this.hurryList = list.filter(([x, y]) => this.map[y][x] !== 1);
     this.hurryT = 0;
+  }
+
+  // portal: quem chega no centro de um portal aparece no outro (se o outro lado estiver livre)
+  portalCheck(p) {
+    if (!this.portals.length || p.hop || p.dash) return;
+    const cx = Math.round(p.x), cy = Math.round(p.y), here = this.portals.find(o => o.x === cx && o.y === cy);
+    if (!here) { p.onPortal = null; return; }
+    if (p.onPortal === here || Math.abs(p.x - cx) > 0.18 || Math.abs(p.y - cy) > 0.18) return;
+    const to = this.portals[here.to];
+    if (this.map[to.y][to.x] !== 0 || this.bombs.some(b => b.x === to.x && b.y === to.y && !b.air)) return;
+    for (const o of [here, to]) {
+      this.particles.push({ x: o.x, y: o.y, vx: 0, vy: 0, life: 0.45, max: 0.45, color: o.k ? '#ff6ad5' : '#5ae0ff', size: 0.9, kind: 'ring' });
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; this.particles.push({ x: o.x, y: o.y, vx: Math.cos(a) * 3, vy: Math.sin(a) * 3, life: 0.4, max: 0.4, color: o.k ? '#ffb0ee' : '#b0f4ff', size: 0.08, kind: 'spark' }); }
+    }
+    p.x = to.x; p.y = to.y; p.onPortal = to; p.squash = 0.3;
+    try { (Audio2.sfx.warp || Audio2.sfx.select)(); } catch (e) {}
   }
 
   update(dt, intents) {
@@ -459,6 +496,7 @@ class Game {
           if (ax) p.dir = ax > 0 ? 'right' : 'left'; else if (ay) p.dir = ay > 0 ? 'down' : 'up';
         }
       }
+      this.portalCheck(p);
       if (canAct && (it.bomb || p.curse === 'diarrhea')) { if (this.placeBomb(p)) { p.squash = 0.2; if (Math.random() < 0.3) Audio2.voice(p.ch, 'giggle'); } }
       if (canAct && it.special) this.special(p);
       if (p.invuln > 0) p.invuln -= dt;
@@ -480,11 +518,12 @@ class Game {
     this.updateWorld(dt);
 
     const alive = this.players.filter(p => p.alive);
-    if (alive.length <= 1) {
+    const teamsLeft = this.opts.teams ? new Set(alive.map(p => p.team)).size : alive.length;
+    if (teamsLeft <= 1) {
       this.phase = 'end'; this.phaseT = 3.2;
-      this.result = alive.length === 1 ? { winner: alive[0] } : { draw: true };
+      this.result = alive.length ? { winner: alive[0], team: this.opts.teams ? alive[0].team : undefined } : { draw: true };
       for (const p of this.players) p.ghost = null;
-      if (alive.length === 1) { Audio2.sfx.win(); Audio2.voice(alive[0].ch, 'win', true); }
+      if (alive.length) { Audio2.sfx.win(); Audio2.voice(alive[0].ch, 'win', true); }
     }
   }
 

@@ -351,3 +351,157 @@ function cpuPickDraw(ctx, W, H) {
   }
   UI.hints(ctx, [['DPAD', '◀▶ personagem (ou ? sorteado)  ▲▼ outro NPC'], ['A', cpuFrom === 'select' ? 'continuar' : 'OK'], ['B', 'voltar']], W / 2, rects[0].wide ? H * 0.905 : H * 0.875, s * 0.02, W * 0.92);
 }
+
+// --------- PRÊMIOS (depois do campeão) ---------
+// Quatro destaques da partida, com o retrato de quem ganhou cada um.
+const AWARDS = [
+  { k: 'k', icon: '💥', title: 'MAIS EXPLOSIVO', unit: n => n === 1 ? '1 adversário derrubado' : n + ' adversários derrubados', best: 'max', color: '#ff6a3a' },
+  { k: 'b', icon: '📦', title: 'DESTRUIDOR', unit: n => n + ' blocos quebrados', best: 'max', color: '#e0a050' },
+  { k: 'i', icon: '🎁', title: 'COLECIONADOR', unit: n => n + ' itens pegos', best: 'max', color: '#5fe07a' },
+  { k: 'd', icon: '🛡️', title: 'SOBREVIVENTE', unit: n => n === 0 ? 'nunca caiu!' : n === 1 ? 'caiu só 1 vez' : 'caiu só ' + n + ' vezes', best: 'min', color: '#4da3ff' },
+];
+function awardsList() {
+  const M = App.match, st = (M && M.stats) || {};
+  return AWARDS.map(a => {
+    let win = null, val = 0;
+    for (const p of M.players) {
+      const v = (st[p.slot] || { k: 0, b: 0, i: 0, d: 0 })[a.k];
+      if (!win || (a.best === 'max' ? v > val : v < val) || (v === val && (M.wins[p.slot] | 0) > (M.wins[win.slot] | 0))) { win = p; val = v; }
+    }
+    return { a, p: win, v: val };
+  }).filter(x => x.p && !(x.a.best === 'max' && x.v === 0));
+}
+function openAwards() { App.awT = App.t; App.awards = awardsList(); if (!App.awards.length) { openSelect(); return; } goto('premios'); }
+function awardsUpdate() {
+  const el = App.t - App.awT, n = App.awards.length;
+  // uma "batida" de som a cada cartão que aparece
+  const shown = Math.min(n, Math.floor((el - 0.3) / 0.45) + 1);
+  if (shown > (App.awShown || 0)) { App.awShown = shown; (Audio2.sfx.award || Audio2.sfx.select)(); }
+  if (el < 0.8) return;
+  for (const d of Input.list()) if (Input.pressed(d.id, 'confirm') || Input.pressed(d.id, 'start') || Input.pressed(d.id, 'back')) { Audio2.sfx.select(); App.awShown = 0; openSelect(); return; }
+}
+function awardsDraw(ctx, W, H) {
+  const s = Math.min(W, H), t = App.t, el = t - App.awT, L = App.awards, n = L.length;
+  UI.bg(ctx, W, H, t, ['#24124f', '#4a1450']);
+  UI.rays(ctx, W / 2, H * 0.5, Math.max(W, H) * 0.7, 'rgba(255,230,120,0.05)', t);
+  UI.title(ctx, 'PRÊMIOS DA PARTIDA', W / 2, H * 0.12, s * 0.075, '#ffd23a');
+  const portrait = H > W, cols = portrait ? 2 : n, rows = Math.ceil(n / cols);
+  const gap = s * 0.03, cw = Math.min(s * 0.42, (W * 0.92 - gap * (cols - 1)) / cols), chh = Math.min(cw * 1.35, (H * 0.7 - gap * (rows - 1)) / rows);
+  const x0 = W / 2 - (cols * cw + (cols - 1) * gap) / 2, y0 = H * 0.2 + (H * 0.7 - (rows * chh + (rows - 1) * gap)) / 2;
+  L.forEach(({ a, p, v }, i) => {
+    const k = Math.max(0, Math.min(1, (el - 0.3 - i * 0.45) / 0.4)); if (k <= 0) return;
+    const x = x0 + (i % cols) * (cw + gap), y = y0 + Math.floor(i / cols) * (chh + gap);
+    const sc = k < 1 ? 0.6 + 0.4 * (1 - Math.pow(1 - k, 3)) + Math.sin(k * Math.PI) * 0.08 : 1;
+    ctx.save(); ctx.globalAlpha = Math.min(1, k * 2); ctx.translate(x + cw / 2, y + chh / 2); ctx.scale(sc, sc); ctx.translate(-cw / 2, -chh / 2);
+    UI.glass(ctx, 0, 0, cw, chh, s * 0.025, a.color, true);
+    const hg = ctx.createRadialGradient(cw / 2, chh * 0.5, 0, cw / 2, chh * 0.5, cw * 0.5); hg.addColorStop(0, a.color + '66'); hg.addColorStop(1, a.color + '00');
+    ctx.fillStyle = hg; ctx.fillRect(0, 0, cw, chh);
+    UI.fit(ctx, a.icon + ' ' + a.title, cw / 2, chh * 0.13, cw * 0.9, chh * 0.075, a.color, '900', 'center', '#140a2c');
+    const cs = Math.min(cw * 0.62, chh * 0.5);
+    drawCharacter(ctx, p.ch, cw / 2, chh * 0.5, cs, { t: t * 1.4 + i, moving: true });
+    UI.fit(ctx, p.ch.name + (p.cpu ? ' (NPC)' : ' · J' + (p.slot + 1)), cw / 2, chh * 0.8, cw * 0.9, chh * 0.07, '#fff', '900', 'center', '#140a2c');
+    UI.fit(ctx, a.unit(v), cw / 2, chh * 0.9, cw * 0.9, chh * 0.05, '#e6e8ff', 'bold', 'center');
+    ctx.restore();
+  });
+  if (el > 0.8) {
+    UI.hints(ctx, [['A', 'continuar']], W / 2, H * 0.95, s * 0.024, W * 0.9, 'Toque na tela para continuar');
+    Toque.zone(0, 0, W, H, () => Toque.press('confirm'));
+  }
+}
+
+// --------- RECORDES (hall da fama guardado neste aparelho) ---------
+// Ao fim de cada campeonato: +1 título para o campeão (ou para todo o time), e soma rodadas ganhas e derrubadas.
+function loadRecords() { try { return JSON.parse(localStorage.getItem('kabum-recordes') || '{}'); } catch (e) { return {}; } }
+function saveRecords(M, champ) {
+  const R = loadRecords(), teams = App.game && App.game.opts.teams;
+  for (const p of M.players) {
+    const r = R[p.ch.id] || (R[p.ch.id] = { t: 0, r: 0, k: 0, j: 0 });
+    r.j++; r.r += M.wins[p.slot] | 0; r.k += ((M.stats || {})[p.slot] || { k: 0 }).k;
+    if (p === champ || (teams && p.slot % 2 === champ.slot % 2)) r.t++;
+  }
+  try { localStorage.setItem('kabum-recordes', JSON.stringify(R)); } catch (e) {}
+}
+function recordsUpdate() {
+  for (const d of Input.list()) if (Input.pressed(d.id, 'confirm') || Input.pressed(d.id, 'back') || Input.pressed(d.id, 'start')) { Audio2.sfx.back(); goto('title'); App.sel = TITLE_ITEMS.indexOf('RECORDES'); return; }
+}
+function recordsDraw(ctx, W, H) {
+  const s = Math.min(W, H), t = App.t, el = t - (App.sceneT || -9);
+  UI.bg(ctx, W, H, t, ['#2a1660', '#123a6a']);
+  UI.title(ctx, '🏆 RECORDES', W / 2, H * 0.11, s * 0.075, '#ffd23a');
+  const R = loadRecords();
+  const list = CHARACTERS.filter(c => R[c.id] && R[c.id].j).map(c => ({ c, r: R[c.id] })).sort((a, b) => b.r.t - a.r.t || b.r.r - a.r.r || b.r.k - a.r.k).slice(0, 10);
+  if (!list.length) {
+    UI.fit(ctx, 'Ainda não tem recordes neste aparelho.', W / 2, H * 0.45, W * 0.9, s * 0.04, '#fff', 'bold', 'center', '#120a24');
+    UI.fit(ctx, 'Jogue um campeonato até o fim para aparecer aqui!', W / 2, H * 0.53, W * 0.9, s * 0.03, '#cfd3ff', 'bold', 'center');
+  }
+  const cols = W > H ? 2 : 1, per = Math.ceil(list.length / cols), gap = s * 0.02;
+  const cw = Math.min(W * 0.44, (W * 0.92 - gap) / cols), rh = Math.min(s * 0.12, (H * 0.74) / Math.max(1, per) - gap * 0.5);
+  const x0 = W / 2 - (cols * cw + (cols - 1) * gap) / 2, y0 = H * 0.19;
+  const MED = ['#ffd23a', '#d8dcf0', '#e0915a'];
+  list.forEach(({ c, r }, i) => {
+    const col = Math.floor(i / per), row = i % per, k = Math.max(0, Math.min(1, (el - i * 0.05) / 0.3));
+    if (k <= 0) return;
+    const x = x0 + col * (cw + gap), y = y0 + row * (rh + gap * 0.5);
+    ctx.save(); ctx.globalAlpha = k; ctx.translate((1 - k) * -s * 0.1, 0);
+    UI.glass(ctx, x, y, cw, rh, rh * 0.25, i < 3 ? MED[i] : null, i === 0);
+    UI.fit(ctx, (i + 1) + 'º', x + rh * 0.42, y + rh * 0.64, rh * 0.7, rh * 0.42, i < 3 ? MED[i] : '#cfd3ff', '900', 'center', '#120a24');
+    drawCharacter(ctx, c, x + rh * 1.25, y + rh * 0.56, rh * 0.95, { t: t + i, moving: i === 0 });
+    UI.fit(ctx, c.name, x + rh * 1.85, y + rh * 0.42, cw * 0.32, rh * 0.3, c.nameColor || c.color, '900', 'left', '#120a24');
+    UI.fit(ctx, `${r.j} partida${r.j > 1 ? 's' : ''}`, x + rh * 1.85, y + rh * 0.78, cw * 0.32, rh * 0.2, '#cfd3ff', 'bold', 'left');
+    const stats = [['🏆', r.t], ['⭐', r.r], ['💥', r.k]], sw = (cw - rh * 1.85 - cw * 0.34) / 3;
+    stats.forEach(([ic, v], j) => { const sx = x + rh * 1.85 + cw * 0.34 + sw * (j + 0.5); UI.fit(ctx, ic + ' ' + v, sx, y + rh * 0.62, sw * 0.95, rh * 0.3, '#fff', '900', 'center', '#120a24'); });
+    ctx.restore();
+  });
+  UI.fit(ctx, '🏆 títulos   ⭐ rodadas vencidas   💥 adversários derrubados', W / 2, H * 0.955, W * 0.9, s * 0.022, '#cfd3ff', 'bold', 'center');
+  if (!(typeof Toque !== 'undefined' && Toque.active)) UI.hints(ctx, [['A', 'voltar']], W / 2, H * 0.91, s * 0.02, W * 0.5);
+}
+
+// --------- DEMONSTRAÇÃO (título parado: os NPCs jogam sozinhos, como nos fliperamas) ---------
+const DEMO_IDLE = 40; // segundos parado no título até começar
+function demoAnyInput() {
+  // olha o estado cru (não usa Input.nav, que conta a repetição de quem segura o direcional)
+  for (const d of Input.list()) {
+    const c = d.cur || {};
+    for (const k in c) if (c[k]) return true;
+  }
+  return false;
+}
+// chamado pelo título a cada quadro: conta o tempo parado
+function demoIdle(dt) {
+  App.idleT = (App.idleT || 0) + (dt || 0);
+  if (App.idleT > DEMO_IDLE && !(typeof Online !== 'undefined' && Online.count) && !App.cfg) startDemo();
+}
+function startDemo() {
+  App.idleT = 0;
+  const pool = CHARACTERS.slice(), players = [];
+  for (let i = 0; i < 4; i++) { const k = (Math.random() * pool.length) | 0; players.push({ slot: i, ch: pool.splice(k, 1)[0], cpu: true, level: 2 }); }
+  App.demo = new Game({ arena: ARENAS[(Math.random() * ARENAS.length) | 0], players, time: 75, wins: [0, 0, 0, 0, 0], needWins: 1,
+    opts: { hurry: 'spiral', fall: 1, revenge: false, portals: Math.random() < 0.4, teams: Math.random() < 0.25 }, round: 1 });
+  goto('demo');
+}
+// sem barulho de bombas e vozes durante a demonstração (só a música do menu)
+const DEMO_MUTE = {};
+function demoUpdate(dt) {
+  const g = App.demo;
+  if (!g || demoAnyInput()) { App.demo = null; App.idleT = 0; goto('title'); return; }
+  const sfx = Audio2.sfx, voice = Audio2.voice;
+  for (const k in sfx) DEMO_MUTE[k] = DEMO_MUTE[k] || (() => {});
+  Audio2.sfx = DEMO_MUTE; Audio2.voice = () => {};
+  try { g.update(dt, g.players.map(p => (g.phase !== 'play' || (!p.alive && !p.ghost)) ? {} : AI.think(g, p, dt))); }
+  finally { Audio2.sfx = sfx; Audio2.voice = voice; }
+  if (g.phase === 'end' && g.phaseT <= 0) { App.demo = null; goto('title'); }
+}
+function demoDraw(ctx, W, H) {
+  const g = App.demo; if (!g) return;
+  Render.draw(ctx, g, W, H);
+  const s = Math.min(W, H), t = App.t;
+  // faixa de baixo: DEMONSTRAÇÃO + convite
+  const bh = s * 0.075, by = H - bh;
+  const gr = ctx.createLinearGradient(0, by, 0, H); gr.addColorStop(0, 'rgba(10,6,30,0)'); gr.addColorStop(0.35, 'rgba(10,6,30,0.85)'); gr.addColorStop(1, 'rgba(10,6,30,0.95)');
+  ctx.fillStyle = gr; ctx.fillRect(0, by - bh * 0.4, W, bh * 1.4);
+  UI.fit(ctx, 'DEMONSTRAÇÃO', W * 0.04, by + bh * 0.62, W * 0.4, bh * 0.45, '#ffd23a', '900', 'left', '#120a24');
+  ctx.globalAlpha = 0.55 + Math.sin(t * 4) * 0.45;
+  UI.fit(ctx, (typeof Toque !== 'undefined' && Toque.active) ? 'Toque na tela para jogar!' : 'Aperte qualquer botão para jogar!', W * 0.96, by + bh * 0.62, W * 0.5, bh * 0.4, '#fff', '900', 'right', '#120a24');
+  ctx.globalAlpha = 1;
+  if (typeof Toque !== 'undefined') Toque.zone(0, 0, W, H, () => Toque.press('confirm'));
+}

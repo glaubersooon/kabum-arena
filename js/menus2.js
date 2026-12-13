@@ -33,6 +33,9 @@ function pauseDraw(ctx, W, H) {
   Render.draw(ctx, App.game, W, H);
   ctx.fillStyle = 'rgba(6,4,20,0.65)'; ctx.fillRect(0, 0, W, H);
   const s = Math.min(W, H), big = touchOn(), pw = Math.min(W * 0.8, s * (big ? 0.95 : 0.6)), ph = Math.min(H * 0.86, s * (big ? 0.95 : 0.6)), px = W / 2 - pw / 2, py = H / 2 - ph / 2 - (big ? s * 0.03 : 0);
+  // o painel abre com um "pop"
+  const kp = Math.max(0, Math.min(1, (App.t - (App.sceneT || -9)) / 0.25)), pop = kp < 1 ? 0.8 + 0.2 * (1 - Math.pow(1 - kp, 3)) + Math.sin(kp * Math.PI) * 0.04 : 1;
+  ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(pop, pop); ctx.translate(-W / 2, -H / 2);
   UI.glass(ctx, px, py, pw, ph, 24, '#ffd23a', true);
   UI.title(ctx, 'PAUSA', W / 2, py + ph * 0.16, s * 0.075, '#ffd23a');
   const step = ph * 0.142, bh = ph * 0.108, y0 = py + ph * 0.25;
@@ -40,6 +43,7 @@ function pauseDraw(ctx, W, H) {
     UI.button(ctx, px + pw * 0.12, y0 + i * step, pw * 0.76, bh, it, App.pauseSel === i, App.t);
     Toque.zone(px + pw * 0.08, y0 + i * step - (step - bh) / 2, pw * 0.84, step, () => { App.pauseSel = i; Toque.press('confirm'); });
   });
+  ctx.restore();
   UI.hints(ctx, [['A', 'escolher'], ['START', 'voltar ao jogo']], W / 2, py + ph + s * 0.05, s * 0.022, W * 0.9, 'Toque numa opção');
 }
 
@@ -132,7 +136,7 @@ function somDraw(ctx, W, H) {
 // --------- CAMPEÃO ---------
 function championUpdate() {
   if (App.t - App.champT < 1.5) return;
-  for (const d of Input.list()) if (Input.pressed(d.id, 'confirm') || Input.pressed(d.id, 'start')) { Audio2.sfx.select(); openSelect(); return; }
+  for (const d of Input.list()) if (Input.pressed(d.id, 'confirm') || Input.pressed(d.id, 'start')) { Audio2.sfx.select(); openAwards(); return; }
 }
 function championDraw(ctx, W, H) {
   const s = Math.min(W, H), t = App.t, w = App.champ, M = App.match, el = t - App.champT;
@@ -167,8 +171,9 @@ function championDraw(ctx, W, H) {
   // título
   const pop = Math.min(1, el / 0.5), ts2 = s * 0.11 * (pop < 1 ? 0.6 + pop * 0.5 : 1 + Math.sin(t * 3) * 0.02);
   UI.title(ctx, 'CAMPEÃO!', W / 2, H * 0.12, ts2, '#ffd23a');
-  const who = `${w.ch.name}${w.cpu ? ' NPC' : ''} venceu o campeonato!`;
-  UI.fit(ctx, who, W / 2, H * 0.215, W * 0.9, s * 0.045, PLAYER_COLORS[w.slot], '900', 'center', '#140a2c');
+  const tm = App.game && App.game.opts.teams;
+  const who = tm ? `TIME ${TEAM_NAMES[w.slot % 2]} venceu o campeonato!` : `${w.ch.name}${w.cpu ? ' NPC' : ''} venceu o campeonato!`;
+  UI.fit(ctx, who, W / 2, H * 0.215, W * 0.9, s * 0.045, tm ? TEAM_COLORS[w.slot % 2][0] : PLAYER_COLORS[w.slot], '900', 'center', '#140a2c');
   // ranking: campeão primeiro, depois por vitórias
   const rank = [w].concat(M.players.filter(p => p !== w).sort((a, b) => M.wins[b.slot] - M.wins[a.slot]));
   // em pé sobra altura: o pódio sobe um pouco e o 4º/5º ficam no chão na frente; deitado, ficam dos lados
@@ -247,7 +252,7 @@ function championDraw(ctx, W, H) {
     drawCharacter(ctx, p.ch, xk, fk - size * 0.32, size, { t: t + k });
     UI.fit(ctx, `${k + 1}º ${p.ch.name}${p.cpu ? ' NPC' : ''}`, xk, fk + s * 0.04, sideRoom ? s * 0.2 : gap * 1.05, s * 0.024, '#e6e8ff', 'bold', 'center', '#140a2c');
   }
-  if (el > 1.5) UI.hints(ctx, [['A', 'jogar de novo']], W / 2, H * 0.94, s * 0.026, W * 0.9, 'Toque na tela para jogar de novo');
+  if (el > 1.5) UI.hints(ctx, [['A', 'ver os prêmios']], W / 2, H * 0.94, s * 0.026, W * 0.9, 'Toque na tela para ver os prêmios');
   if (el > 1.5) Toque.zone(0, 0, W, H, () => Toque.press('confirm'));
 }
 

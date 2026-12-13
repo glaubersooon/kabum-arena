@@ -1,50 +1,89 @@
 // ===== Sons sintetizados (sem arquivos externos) =====
+// Tudo é criado na hora com Web Audio. Caminho do som:
+// canais (vozes / efeitos / bombas / música) → master → polimento (tira o grave inútil e o agudo ardido)
+// → compressor (cola a mixagem) → limitador (nada estoura, nem com 10 bombas juntas).
 const Audio2 = (() => {
-  let ctx = null, master = null, musicGain = null, noiseBuf = null, verb = null;
+  let ctx = null, master = null, musicGain = null, duck = null, noiseBuf = null, brownBuf = null, verb = null;
+  let echoIn = null, echoDelay = null;
   // volumes separados (0 a 10): música de fundo, vozes dos personagens, efeitos e explosões das bombas
   const VOL = { music: 10, voice: 10, fx: 10, boom: 10 };
   let muted = false; // "Todos os sons" desligado: silencia tudo de uma vez, sem mexer nos volumes
   try { const s = JSON.parse(localStorage.getItem('kabum-som') || 'null'); if (s) { for (const k in VOL) if (s[k] >= 0 && s[k] <= 10) VOL[k] = s[k] | 0; muted = !!s.mute; } } catch (e) {}
   let musicOn = VOL.music > 0;
   const lvl = v => Math.pow(v / 10, 1.6);
+  const MASTER = 0.53, MUSIC = 0.2;
   // cada tipo de som tem o seu canal (com o seu pedaço do eco); "bus" é o canal do som que está sendo criado agora
   const buses = {}, sends = {};
   let bus = null, cat = 'fx';
   const send = () => sends[cat];
-  function onBus(c, fn) { const pc = cat, pb = bus; cat = c; bus = buses[c] || master; try { fn(); } finally { cat = pc; bus = pb; } }
+  function onBus(c, fn) { const pc = cat, pb = bus; cat = c; bus = buses[c] || master; try { if (ctx) fn(); } catch (e) {} finally { cat = pc; bus = pb; } }
   function applyVol() {
     if (!ctx) return;
     const t = ctx.currentTime;
-    master.gain.setTargetAtTime(muted ? 0 : 0.62, t, 0.03);
-    musicGain.gain.setTargetAtTime(0.22 * lvl(VOL.music), t, 0.03);
+    master.gain.setTargetAtTime(muted ? 0 : MASTER, t, 0.03);
+    musicGain.gain.setTargetAtTime(MUSIC * lvl(VOL.music), t, 0.03);
     for (const k of ['voice', 'fx', 'boom']) { buses[k].gain.setTargetAtTime(lvl(VOL[k]), t, 0.03); sends[k].gain.setTargetAtTime(lvl(VOL[k]), t, 0.03); }
   }
 
+  // ruído pronto (feito uma vez só e reaproveitado por todos os sons). "brown" = ruído grave e macio (estrondo).
+  function makeNoise(sec, brown) {
+    const n = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+    let last = 0, peak = 0;
+    for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last; } else d[i] = w; }
+    const m = 512; // emenda o fim no começo: dá para tocar em loop sem estalo
+    for (let i = 0; i < m; i++) { const k = i / m, j = n - m + i; d[j] = d[j] * (1 - k) + d[i] * k; }
+    for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(d[i]));
+    if (brown && peak) for (let i = 0; i < n; i++) d[i] /= peak;
+    return b;
+  }
+  // eco de sala: cauda estéreo que vai ficando mais escura (som caro, sem chiado metálico)
+  function makeRoom(sec) {
+    const sr = ctx.sampleRate, len = Math.floor(sr * sec), pre = Math.floor(sr * 0.012), ir = ctx.createBuffer(2, len, sr);
+    const target = sr * 0.9 / 21; // mesma energia do eco antigo (o volume do "molhado" continua igual)
+    for (let c = 0; c < 2; c++) {
+      const b = ir.getChannelData(c); let lp = 0, e = 0;
+      for (let i = pre; i < len; i++) {
+        const x = (i - pre) / (len - pre), k = 0.75 - 0.6 * x;
+        lp += k * ((Math.random() * 2 - 1) - lp);
+        b[i] = lp * Math.exp(-5 * x) * (1 - x); e += b[i] * b[i];
+      }
+      const g = Math.sqrt(target / (e || 1)); for (let i = 0; i < len; i++) b[i] *= g;
+    }
+    return ir;
+  }
+
   function unlock() {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    if (ctx) { if (ctx.state === 'suspended' && ctx.resume) { try { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } return; }
     try {
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
-      // compressor no fim: vários sons juntos não estouram
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+      const filt = (type, f, q, gain) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; if (q != null) b.Q.value = q; if (gain != null) b.gain.value = gain; return b; };
+      // polimento final: corta o grave que só embola (< 30 Hz) e abaixa um pouco o agudo ardido (> 7 kHz)
+      const hp = filt('highpass', 30, 0.7), shelf = filt('highshelf', 7000, null, -4);
+      // compressor: vários sons juntos não estouram
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
-      comp.connect(ctx.destination);
-      master = ctx.createGain(); master.gain.value = muted ? 0 : 0.62; master.connect(comp);
-      musicGain = ctx.createGain(); musicGain.gain.value = 0.22; musicGain.connect(master);
-      noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 1.5, ctx.sampleRate);
-      const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      // eco curtinho (sala) para os efeitos ficarem mais cheios
-      verb = ctx.createConvolver();
-      const len = Math.floor(ctx.sampleRate * 0.9), ir = ctx.createBuffer(2, len, ctx.sampleRate);
-      for (let ch = 0; ch < 2; ch++) { const b = ir.getChannelData(ch); for (let i = 0; i < len; i++) b[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
-      verb.buffer = ir;
+      // limitador: o último guarda, segura picos (explosões em cadeia) antes da caixa de som
+      const lim = ctx.createDynamicsCompressor();
+      lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.12;
+      hp.connect(shelf); shelf.connect(comp); comp.connect(lim); lim.connect(ctx.destination);
+      master = ctx.createGain(); master.gain.value = muted ? 0 : MASTER; master.connect(hp);
+      // música: passa por um "duck" (abaixa um tiquinho quando explode uma bomba, como nos jogos grandes)
+      duck = ctx.createGain(); duck.gain.value = 1; duck.connect(master);
+      musicGain = ctx.createGain(); musicGain.gain.value = MUSIC * lvl(VOL.music); musicGain.connect(duck);
+      // eco rítmico da música (repete a melodia baixinho, no tempo da música)
+      echoIn = ctx.createGain(); echoDelay = ctx.createDelay(1.0); echoDelay.delayTime.value = 0.3;
+      const eLp = filt('lowpass', 2400, 0.5), eFb = ctx.createGain(), eOut = ctx.createGain(); eFb.gain.value = 0.3; eOut.gain.value = 0.5;
+      echoIn.connect(echoDelay); echoDelay.connect(eLp); eLp.connect(eFb); eFb.connect(echoDelay); eLp.connect(eOut); eOut.connect(musicGain);
+      noiseBuf = makeNoise(2, false); brownBuf = makeNoise(2, true);
+      verb = ctx.createConvolver(); verb.buffer = makeRoom(1.3);
       const wet = ctx.createGain(); wet.gain.value = 0.16; verb.connect(wet); wet.connect(master);
       for (const k of ['voice', 'fx', 'boom']) {
         buses[k] = ctx.createGain(); buses[k].connect(master);
         sends[k] = ctx.createGain(); sends[k].connect(verb);
         buses[k].gain.value = sends[k].gain.value = lvl(VOL[k]);
       }
-      musicGain.gain.value = 0.22 * lvl(VOL.music);
       bus = buses.fx;
     } catch (e) { ctx = null; }
   }
@@ -71,12 +110,92 @@ const Audio2 = (() => {
   function noise(dur, vol, f0, f1, delay = 0, type = 'lowpass', dest = null, q = 0.7) {
     if (!ctx) return;
     const t = ctx.currentTime + delay;
-    const s = ctx.createBufferSource(); s.buffer = noiseBuf;
+    const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
     const f = ctx.createBiquadFilter(); f.type = type; f.Q.value = q;
     f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
     const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     s.connect(f); f.connect(g); g.connect(dest || bus);
-    s.start(t, Math.random() * 0.3); s.stop(t + dur);
+    s.start(t, Math.random() * 1.5); s.stop(t + dur);
+  }
+
+  // ruído com ataque macio e filtro que varre (f0 → fm → f1). Usa os buffers prontos.
+  function nz(o) {
+    const t = ctx.currentTime + (o.delay || 0), dur = o.dur, v = o.vol, att = o.att || 0.002;
+    const s = ctx.createBufferSource(); s.buffer = o.brown ? brownBuf : noiseBuf; s.loop = true;
+    if (o.rate) s.playbackRate.value = o.rate;
+    const f = ctx.createBiquadFilter(); f.type = o.type || 'lowpass'; f.Q.value = o.q || 0.7;
+    f.frequency.setValueAtTime(o.f0, t);
+    if (o.fm) f.frequency.exponentialRampToValueAtTime(o.fm, t + (o.fmT || dur * 0.5));
+    f.frequency.exponentialRampToValueAtTime(o.f1 || o.f0, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + att);
+    if (o.hold) g.gain.setValueAtTime(v, t + att + o.hold);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(o.dest || bus);
+    s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.02);
+  }
+
+  // nota "de verdade": 1 ou mais osciladores (levemente desafinados = coro), filtro que abre/fecha e envelope
+  function syn(f, dur, o = {}) {
+    const t = ctx.currentTime + (o.delay || 0), end = t + dur, att = o.att || 0.004, rel = o.rel || 0;
+    const types = o.types || [o.type || 'triangle'], n = types.length, v = (o.vol || 0.2) / n;
+    const g = ctx.createGain(); g.connect(o.dest || bus);
+    let head = g;
+    if (o.lp) {
+      const fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = o.q || 0.7;
+      fl.frequency.setValueAtTime(o.lp0 || o.lp, t);
+      if (o.lp0) fl.frequency.exponentialRampToValueAtTime(o.lp, t + (o.lpT || 0.06));
+      if (o.lp1) fl.frequency.exponentialRampToValueAtTime(o.lp1, end);
+      fl.connect(g); head = fl;
+    }
+    types.forEach((ty, i) => {
+      const x = ctx.createOscillator(); x.type = ty;
+      x.frequency.setValueAtTime(f, t);
+      if (n > 1 && o.det) x.detune.value = (i - (n - 1) / 2) * o.det;
+      if (o.to) x.frequency.exponentialRampToValueAtTime(o.to, t + (o.toT || dur));
+      x.connect(head); x.start(t); x.stop(end + rel + 0.03);
+    });
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(v, t + att);
+    if (o.sus != null) {
+      const s = Math.max(0.0001, v * o.sus);
+      g.gain.exponentialRampToValueAtTime(s, t + Math.min(dur * 0.9, att + (o.dec || 0.1)));
+      g.gain.setValueAtTime(s, end);
+      g.gain.exponentialRampToValueAtTime(0.0001, end + Math.max(0.02, rel));
+    } else g.gain.exponentialRampToValueAtTime(0.0001, end);
+  }
+  // sino / xilofone limpinho: fundamental + harmônicos que somem mais rápido (brilho sem ser ardido)
+  function bell(f, dur, vol, delay = 0, dest = null, parts = 3) {
+    syn(f, dur, { type: 'sine', vol, delay, dest, att: 0.002 });
+    if (parts > 1) syn(f * 2, dur * 0.45, { type: 'sine', vol: vol * 0.3, delay, dest, att: 0.002 });
+    if (parts > 2) syn(f * 3, dur * 0.18, { type: 'sine', vol: vol * 0.12, delay, dest, att: 0.001 });
+  }
+  // metais de fanfarra: 2 serras desafinadas e um filtro que "abre" no ataque (como um trompete)
+  function brass(f, dur, vol, delay = 0, dest = null) {
+    syn(f, dur, { types: ['sawtooth', 'sawtooth'], det: 10, vol, delay, dest, att: 0.018, lp: Math.min(f * 4.5, 4200), lp0: f * 1.1, lpT: 0.05, lp1: Math.min(f * 2, 2400), q: 1.1, sus: 0.7, dec: 0.12, rel: 0.12 });
+  }
+  // prato: ruído agudo com cauda longa, filtrado para não arder
+  function crash(vol, delay = 0, dest = null, dur = 1.4) {
+    nz({ dur, vol, f0: 9000, f1: 5000, type: 'bandpass', q: 0.5, delay, dest, att: 0.003 });
+    nz({ dur: dur * 0.5, vol: vol * 0.7, f0: 4500, f1: 3000, type: 'bandpass', q: 0.8, delay, dest, att: 0.002 });
+  }
+
+  // limite de polifonia: no máximo "max" cópias de um som tocando ao mesmo tempo
+  const live = {};
+  function slot(name, max, dur) {
+    const now = ctx.currentTime, a = (live[name] = (live[name] || []).filter(e => e > now));
+    if (a.length >= max) return false;
+    a.push(now + dur); return true;
+  }
+  // intervalo mínimo entre repetições (ex.: rolar o menu bem rápido não vira metralhadora)
+  const lastT = {};
+  function gap(name, s) { const now = ctx.currentTime; if (lastT[name] != null && now >= lastT[name] && now - lastT[name] < s) return false; lastT[name] = now; return true; }
+  // abaixa a música um pouquinho (e devolve devagar) quando algo grande acontece
+  function duckMusic(depth, rec) {
+    if (!duck) return;
+    const t = ctx.currentTime, g = duck.gain, cur = g.value;
+    g.cancelScheduledValues(t); g.setValueAtTime(cur, t);
+    g.linearRampToValueAtTime(Math.min(cur, depth), t + 0.02); g.setTargetAtTime(1, t + 0.12, rec);
   }
 
   // variação: cada som sai um pouquinho diferente (mais vivo, menos "robô")
@@ -85,92 +204,165 @@ const Audio2 = (() => {
   const PENTA = [0, 2, 4, 7, 9, 12];
   let lastBoom = -1, combo = 0;
   const sfx = {
-    // menus: "blip" que muda de nota a cada movimento (parece um xilofone)
-    move()     { if (!ctx) return; const f = 660 * Math.pow(2, pick(PENTA) / 12); tone(f, 0.07, 'triangle', 0.18, f * 1.25); tone(f * 2, 0.04, 'sine', 0.05); },
-    select()   { if (!ctx) return; const o = out(0); tone(784, 0.09, 'square', 0.09, null, 0, o); tone(784, 0.1, 'triangle', 0.22, null, 0, o); tone(1175, 0.16, 'triangle', 0.22, null, 0.07, o); tone(2350, 0.14, 'sine', 0.07, null, 0.08, o); tone(3136, 0.1, 'sine', 0.04, null, 0.12, o); },
-    back()     { if (!ctx) return; tone(520, 0.08, 'triangle', 0.2, 420); tone(390, 0.14, 'triangle', 0.18, 240, 0.06); },
+    // menus: "toc" de marimba que muda de nota a cada movimento
+    move()     {
+      if (!gap('move', 0.03)) return; const o = out(0), f = 587 * Math.pow(2, pick(PENTA) / 12);
+      syn(f, 0.14, { type: 'sine', vol: 0.11, dest: o, att: 0.002 });
+      syn(f * 4, 0.025, { type: 'sine', vol: 0.03, dest: o, att: 0.001 });   // batidinha da baqueta
+      syn(f / 2, 0.08, { type: 'triangle', vol: 0.05, dest: o, att: 0.002 }); // corpo
+    },
+    // escolher: dois sininhos subindo, com corpo e brilho
+    select()   {
+      if (!gap('select', 0.04)) return; const o = out(0);
+      syn(392, 0.16, { type: 'triangle', vol: 0.12, dest: o, att: 0.002 });
+      bell(784, 0.3, 0.15, 0, o); bell(1175, 0.45, 0.15, 0.065, o);
+      nz({ dur: 0.18, vol: 0.025, f0: 8000, f1: 9000, type: 'highpass', delay: 0.06, att: 0.01, dest: o });
+    },
+    // voltar: duas notas macias descendo
+    back()     {
+      if (!gap('back', 0.04)) return; const o = out(0);
+      syn(659, 0.1, { type: 'triangle', vol: 0.17, to: 600, dest: o, att: 0.003 });
+      syn(440, 0.2, { type: 'triangle', vol: 0.16, to: 400, delay: 0.07, dest: o, att: 0.003 });
+      syn(220, 0.14, { type: 'sine', vol: 0.08, delay: 0.07, dest: o });
+    },
     // bomba no chão: "plóc!" de desenho + chiadinho do pavio acendendo
-    place()    { if (!ctx) return; const o = out(0, false), k = rp(0.08); tone(300 * k, 0.05, 'sine', 0.5, 520 * k, 0, o, 0.002); tone(520 * k, 0.12, 'sine', 0.45, 160 * k, 0.04, o); noise(0.05, 0.2, 4500, 1800, 0, 'bandpass', o, 1.5); noise(0.18, 0.05, 7000, 9000, 0.06, 'highpass', o); },
+    place()    {
+      if (!gap('place', 0.03)) return; const o = out(0, false), k = rp(0.08);
+      tone(300 * k, 0.05, 'sine', 0.5, 520 * k, 0, o, 0.002); tone(520 * k, 0.12, 'sine', 0.45, 160 * k, 0.04, o);
+      tone(150 * k, 0.1, 'sine', 0.25, 90, 0.04, o); // peso no chão
+      noise(0.05, 0.16, 4500, 1800, 0, 'bandpass', o, 1.5); noise(0.18, 0.04, 7000, 9000, 0.06, 'highpass', o);
+    },
     // chute: "fiuu-bóin"
-    kick()     { if (!ctx) return; const o = out(0), k = rp(); noise(0.16, 0.25, 600, 4000, 0, 'bandpass', o, 1.2); tone(200 * k, 0.16, 'triangle', 0.38, 640 * k, 0.02, o); tone(400 * k, 0.12, 'sine', 0.12, 1300 * k, 0.04, o); },
-    // explosão em camadas: estalo, estrondo, soco grave, chiado e pedrinhas.
-    // Explosões em cadeia sobem de tom ("combo") e cada uma divide o volume para não estourar.
+    kick()     { if (!gap('kick', 0.04)) return; const o = out(0), k = rp(); nz({ dur: 0.18, vol: 0.22, f0: 600, fm: 3500, f1: 2000, type: 'bandpass', q: 1.2, att: 0.03, dest: o }); tone(200 * k, 0.16, 'triangle', 0.36, 640 * k, 0.02, o); tone(400 * k, 0.12, 'sine', 0.1, 1300 * k, 0.04, o); },
+    // explosão em camadas: estalo, soco grave, corpo, cauda rolando, brasas e o "ar" do fogo.
+    // Explosões em cadeia sobem de tom ("combo") e dividem o volume. No máximo 3 explosões completas
+    // ao mesmo tempo; as outras saem numa versão leve (não pesa a TV e não vira uma parede de ruído).
     boom(pan = 0) {
-      if (!ctx) return;
       const now = ctx.currentTime;
       combo = now - lastBoom < 0.35 ? Math.min(combo + 1, 6) : 0; lastBoom = now;
-      const o = out(pan * 0.7), k = rp(0.07) * (1 + combo * 0.06), v = 1 / (1 + combo * 0.3);
-      noise(0.06, 0.9 * v, 7000, 3000, 0, 'lowpass', o);                       // estalo
-      noise(0.9, 0.85 * v, 3000 * k, 60, 0.01, 'lowpass', o);                   // estrondo
-      tone(150 * k, 0.35, 'sine', 0.95 * v, 38, 0, o, 0.002);                   // soco grave
-      tone(75 * k, 0.8, 'triangle', 0.45 * v, 28, 0.03, o, 0.01);
-      noise(0.35, 0.18 * v, 9000, 2500, 0.05, 'highpass', o);                   // chiado do fogo
-      for (let i = 0; i < 5; i++) noise(0.04, 0.16 * v, 2500 + Math.random() * 3500, 900, 0.14 + Math.random() * 0.5, 'bandpass', o, 3); // pedrinhas
-      if (combo >= 2) { const f = 520 * Math.pow(2, Math.min(combo, 6) * 2 / 12); tone(f, 0.12, 'square', 0.06, null, 0.05, o); tone(f * 1.5, 0.14, 'triangle', 0.1, null, 0.09, o); } // "plim" do combo
+      const full = slot('boom', 3, 0.7);
+      if (!full && !slot('boomL', 4, 0.3)) return;
+      const o = out(pan * 0.7), k = rp(0.07) * (1 + combo * 0.05), v = 1 / (1 + combo * 0.3);
+      nz({ dur: 0.07, vol: 0.75 * v, f0: 6500, f1: 2500, att: 0.001, dest: o });                        // estalo
+      syn(130 * k, 0.4, { type: 'sine', vol: 0.85 * v, to: 36, toT: 0.3, att: 0.002, dest: o });         // soco grave
+      if (!full) { nz({ dur: 0.45, vol: 0.8 * v, f0: 2200 * k, f1: 120, brown: true, att: 0.004, dest: o }); return; }
+      syn(65 * k, 0.75, { type: 'triangle', vol: 0.4 * v, to: 30, att: 0.01, delay: 0.02, dest: o });   // tremor
+      nz({ dur: 0.95, vol: 0.95 * v, f0: 3200 * k, f1: 90, brown: true, att: 0.003, dest: o });           // corpo
+      nz({ dur: 1.7, vol: 0.55 * v, f0: 420, f1: 60, brown: true, att: 0.06, delay: 0.04, rate: 0.7, dest: o }); // cauda rolando
+      nz({ dur: 0.4, vol: 0.1 * v, f0: 7000, f1: 2500, type: 'highpass', att: 0.02, delay: 0.04, dest: o });     // ar do fogo
+      for (let i = 0; i < 3; i++) noise(0.04, 0.12 * v, 2000 + Math.random() * 3000, 800, 0.15 + Math.random() * 0.45, 'bandpass', o, 3); // brasas
+      if (combo >= 2) { const f = 659 * Math.pow(2, Math.min(combo, 6) * 2 / 12); bell(f, 0.22, 0.08, 0.05, o, 2); bell(f * 1.5, 0.3, 0.08, 0.1, o, 2); } // "plim" do combo
+      duckMusic(0.6, 0.3);
     },
-    // power-up: arpejo alegre sorteado + brilhinhos
+    // power-up: arpejo de sininhos sorteado + brilho subindo
     powerup()  {
-      if (!ctx) return; const o = out(0);
+      if (!slot('pow', 2, 0.6)) return; const o = out(0);
       const runs = [[0, 4, 7, 12, 16], [0, 7, 12, 16, 19], [0, 4, 7, 11, 14, 19], [0, 5, 9, 12, 17]], r = pick(runs), b = pick([523, 587, 659]);
-      r.forEach((n, i) => { const f = b * Math.pow(2, n / 12); tone(f, 0.12, 'square', 0.07, null, i * 0.045, o); tone(f, 0.16, 'triangle', 0.18, null, i * 0.045, o); });
-      tone(b * 4, 0.3, 'sine', 0.06, b * 6, r.length * 0.045, o);
-      for (let i = 0; i < 5; i++) tone(2600 + Math.random() * 2600, 0.06, 'sine', 0.05, null, 0.22 + i * 0.045, o);
+      r.forEach((n, i) => { const f = b * Math.pow(2, n / 12); bell(f, 0.24, 0.13, i * 0.045, o, 2); syn(f, 0.1, { type: 'triangle', vol: 0.08, delay: i * 0.045, dest: o }); });
+      const e = r.length * 0.045;
+      nz({ dur: 0.45, vol: 0.05, f0: 2500, fm: 8000, fmT: 0.25, f1: 6000, type: 'bandpass', q: 2, att: 0.12, delay: 0.05, dest: o });
+      bell(b * 4, 0.4, 0.05, e, o, 1);
+      for (let i = 0; i < 3; i++) bell(2600 + Math.random() * 1600, 0.1, 0.035, e + 0.03 + i * 0.05, o, 1);
     },
-    curse()    { if (!ctx) return; const o = out(0); tone(330, 0.7, 'sawtooth', 0.12, 70, 0, o, 0.02); tone(338, 0.7, 'sawtooth', 0.12, 66, 0, o, 0.02); tone(90, 0.6, 'sine', 0.3, 50, 0.05, o); [0, 0.18, 0.36].forEach((d, i) => tone(600 - i * 90, 0.15, 'triangle', 0.08, 500 - i * 90, d, o)); },
-    // derrota: apito descendo (escorregador) + "uón uón uóóón" de trombone
+    // caveira: acorde assombrado descendo (serras abafadas, nada de chiado)
+    curse()    {
+      const o = out(0);
+      syn(330, 0.75, { types: ['sawtooth', 'sawtooth'], det: 35, vol: 0.2, to: 70, lp: 1500, lp1: 300, q: 2.5, att: 0.02, dest: o });
+      syn(90, 0.6, { type: 'sine', vol: 0.3, to: 50, delay: 0.05, dest: o });
+      [0, 0.18, 0.36].forEach((d, i) => tone(600 - i * 90, 0.15, 'triangle', 0.08, 500 - i * 90, d, o));
+    },
+    // derrota: apito descendo (escorregador) + "uón uón uóóón" de trombone com surdina
     die()      {
-      if (!ctx) return; const o = out(0);
-      tone(1800, 0.45, 'sine', 0.14, 300, 0, o, 0.01);
+      const o = out(0);
+      syn(1500, 0.45, { type: 'sine', vol: 0.12, to: 280, att: 0.01, dest: o });
       [[392, 370], [370, 349], [330, 262]].forEach(([a, b], i) => {
-        const d = i === 2 ? 0.6 : 0.2, t0 = 0.4 + i * 0.22; tone(a, d, 'sawtooth', 0.12, b, t0, o, 0.02); tone(a / 2, d, 'triangle', 0.15, b / 2, t0, o, 0.02);
+        const d = i === 2 ? 0.65 : 0.2, t0 = 0.4 + i * 0.22;
+        syn(a, d, { types: ['sawtooth', 'sawtooth'], det: 8, vol: 0.15, to: b, lp: 1500, lp0: 350, lpT: 0.07, lp1: 450, q: 2, att: 0.02, delay: t0, dest: o });
+        syn(a / 2, d, { type: 'triangle', vol: 0.14, to: b / 2, att: 0.02, delay: t0, dest: o });
       });
     },
-    shield()   { if (!ctx) return; const o = out(0); [1320, 1980, 2640].forEach((f, i) => tone(f, 0.6 - i * 0.12, 'sine', 0.18 - i * 0.04, null, i * 0.03, o)); tone(660, 0.25, 'triangle', 0.15, 1320, 0, o); noise(0.2, 0.12, 9000, 3000, 0, 'highpass', o); },
-    // começo da rodada: "PREPARAR... (tic tic) JÁ!" com acorde e virada de bateria
+    // escudo: cristal brilhando
+    shield()   {
+      const o = out(0);
+      [1320, 1980, 2640].forEach((f, i) => syn(f, 0.6 - i * 0.12, { type: 'sine', vol: 0.15 - i * 0.035, delay: i * 0.03, att: 0.003, dest: o }));
+      syn(660, 0.25, { type: 'triangle', vol: 0.14, to: 1320, dest: o });
+      nz({ dur: 0.35, vol: 0.06, f0: 4000, fm: 9000, f1: 7000, type: 'bandpass', q: 1.5, att: 0.05, dest: o });
+    },
+    // começo da rodada: "PREPARAR... (tic tic) JÁ!" com acorde de metais, subida e prato
     start()    {
-      if (!ctx) return; const o = out(0);
-      [0, 0.27, 0.54].forEach((d, i) => { tone(660 + i * 110, 0.08, 'square', 0.1, null, d, o); tone(660 + i * 110, 0.1, 'triangle', 0.2, null, d, o); });
-      [523, 659, 784, 1046].forEach(f => { tone(f, 0.5, 'square', 0.07, null, 0.8, o); tone(f, 0.55, 'triangle', 0.14, null, 0.8, o); });
-      tone(130, 0.35, 'sine', 0.6, 50, 0.8, o); noise(0.3, 0.3, 1500, 6000, 0.5, 'bandpass', o, 0.8); noise(0.4, 0.2, 8000, 3000, 0.8, 'highpass', o);
+      const o = out(0);
+      [0, 0.27, 0.54].forEach((d, i) => { bell(660 + i * 110, 0.16, 0.16, d, o, 2); syn(330 + i * 55, 0.08, { type: 'triangle', vol: 0.1, delay: d, dest: o }); });
+      nz({ dur: 0.42, vol: 0.12, f0: 700, f1: 5000, type: 'bandpass', q: 0.8, att: 0.35, delay: 0.4, dest: o }); // subida
+      [523, 659, 784].forEach(f => brass(f, 0.45, 0.13, 0.8, o));
+      bell(1046, 0.6, 0.1, 0.8, o);
+      syn(130, 0.4, { type: 'sine', vol: 0.6, to: 45, att: 0.002, delay: 0.8, dest: o });
+      crash(0.1, 0.8, o, 1.1);
     },
-    // vitória: fanfarra com bumbo e pratos
+    // vitória (e campeão): fanfarra de metais "tã-tã-tã-TÃÃ", tímpanos, prato e brilhos no final
     win()      {
-      if (!ctx) return; const o = out(0);
-      const notes = [[523, 659], [659, 784], [784, 988], [1046, 1318], [880, 1109], [1046, 1318], [1175, 1568]];
-      notes.forEach(([a, b], i) => {
-        const d = i === notes.length - 1 ? 0.7 : 0.13, t0 = i < 4 ? i * 0.11 : 0.44 + (i - 4) * 0.16;
-        tone(a, d, 'square', 0.09, null, t0, o); tone(b, d, 'triangle', 0.15, null, t0, o);
-      });
-      [0, 0.44, 0.92].forEach(t0 => { tone(120, 0.25, 'sine', 0.55, 45, t0, o); noise(0.5, 0.18, 9000, 4000, t0, 'highpass', o); });
-      tone(130, 0.9, 'triangle', 0.3, null, 0.92, o);
+      const o = out(0);
+      const mel = [[392, 0, 0.1], [523, 0.11, 0.1], [659, 0.22, 0.1], [784, 0.33, 0.24], [659, 0.6, 0.11], [784, 0.73, 0.95]];
+      mel.forEach(([f, t0, d]) => { brass(f, d, 0.2, t0, o); syn(f * 2, d * 0.8, { type: 'triangle', vol: 0.04, delay: t0, att: 0.01, dest: o }); });
+      [262, 330, 392].forEach(f => brass(f, 0.24, 0.1, 0.33, o));           // acorde no "TÃ"
+      [262, 330, 392, 523].forEach(f => brass(f, 0.95, 0.09, 0.73, o));     // acorde final
+      [[98, 0], [98, 0.33], [131, 0.73]].forEach(([f, t0]) => syn(f, 0.5, { type: 'sine', vol: 0.5, to: f * 0.8, att: 0.003, delay: t0, dest: o })); // tímpanos
+      for (let i = 0; i < 5; i++) syn(98, 0.09, { type: 'sine', vol: 0.12 + i * 0.04, att: 0.003, delay: 0.5 + i * 0.045, dest: o }); // rufar
+      crash(0.09, 0.33, o, 0.7); crash(0.12, 0.73, o, 1.6);
+      [1568, 2093, 2637, 3136].forEach((f, i) => bell(f, 0.35, 0.05, 0.9 + i * 0.07, o, 2)); // brilhos
     },
-    boing()    { if (!ctx) return; const o = out(0), k = rp(); tone(180 * k, 0.45, 'triangle', 0.35, 760 * k, 0, o, 0.01); tone(360 * k, 0.4, 'sine', 0.12, 1500 * k, 0.02, o); tone(240, 0.3, 'sawtooth', 0.05, 90, 0.35, o); },
+    boing()    { if (!gap('boing', 0.05)) return; const o = out(0), k = rp(); tone(180 * k, 0.45, 'triangle', 0.35, 760 * k, 0, o, 0.01); tone(360 * k, 0.4, 'sine', 0.12, 1500 * k, 0.02, o); syn(240, 0.3, { type: 'sawtooth', vol: 0.05, to: 90, lp: 900, delay: 0.35, dest: o }); },
     // bipe de aviso antes da Pressa (o último é mais agudo e longo)
     warn(sec)  {
-      if (!ctx) return; const o = out(0, false), last = sec <= 1;
-      tone(last ? 1320 : 990, last ? 0.35 : 0.14, 'square', 0.12, null, 0, o); tone(last ? 1320 : 990, last ? 0.35 : 0.14, 'triangle', 0.22, null, 0, o);
-      tone(last ? 660 : 495, 0.12, 'sine', 0.2, null, 0, o);
+      const o = out(0, false), last = sec <= 1, f = last ? 1320 : 990, d = last ? 0.35 : 0.14;
+      syn(f, d, { types: ['square', 'triangle'], vol: 0.24, lp: 3500, att: 0.003, dest: o });
+      syn(f / 2, 0.12, { type: 'sine', vol: 0.2, dest: o });
     },
     // Pressa: sirene "uí-ú uí-ú" + rufar de tambor
     hurry()    {
-      if (!ctx) return; const o = out(0);
-      for (let i = 0; i < 4; i++) { tone(i % 2 ? 700 : 950, 0.2, 'sawtooth', 0.08, i % 2 ? 950 : 700, i * 0.2, o); tone(i % 2 ? 700 : 950, 0.2, 'triangle', 0.14, i % 2 ? 950 : 700, i * 0.2, o); }
+      const o = out(0);
+      for (let i = 0; i < 4; i++) { const a = i % 2 ? 700 : 950, b = i % 2 ? 950 : 700; syn(a, 0.2, { types: ['sawtooth', 'triangle'], vol: 0.1, to: b, lp: 2500, delay: i * 0.2, att: 0.01, dest: o }); }
       for (let i = 0; i < 12; i++) noise(0.06, 0.08 + i * 0.012, 2200, 1200, i * 0.065, 'bandpass', o, 1);
+      syn(110, 0.5, { type: 'sine', vol: 0.22, to: 40, delay: 0.78, att: 0.003, dest: o }); crash(0.05, 0.78, o, 0.9);
     },
-    bonk()     { if (!ctx) return; const o = out(0), k = rp(); noise(0.03, 0.4, 5000, 2000, 0, 'bandpass', o, 2); tone(1400 * k, 0.06, 'square', 0.14, 700, 0, o); tone(520 * k, 0.4, 'sine', 0.35, 1300 * k, 0.04, o); tone(780 * k, 0.35, 'triangle', 0.14, 1900 * k, 0.1, o); [0.3, 0.42, 0.54].forEach((d, i) => tone(1500 + i * 300, 0.05, 'sine', 0.06, null, d, o)); },
-    thud()     { if (!ctx) return; const o = out(0), k = rp(0.1); tone(130 * k, 0.18, 'sine', 0.55, 45, 0, o); noise(0.15, 0.35, 900, 100, 0, 'lowpass', o); },
+    bonk()     { if (!gap('bonk', 0.05)) return; const o = out(0), k = rp(); noise(0.03, 0.35, 5000, 2000, 0, 'bandpass', o, 2); syn(1400 * k, 0.06, { type: 'square', vol: 0.12, to: 700, lp: 3500, dest: o }); tone(520 * k, 0.4, 'sine', 0.35, 1300 * k, 0.04, o); tone(780 * k, 0.35, 'triangle', 0.14, 1900 * k, 0.1, o); [0.3, 0.42, 0.54].forEach((d, i) => bell(1500 + i * 300, 0.08, 0.06, d, o, 1)); },
+    thud()     { if (!gap('thud', 0.04)) return; const o = out(0), k = rp(0.1); tone(130 * k, 0.18, 'sine', 0.55, 45, 0, o); noise(0.15, 0.35, 900, 100, 0, 'lowpass', o); },
     // ovo chocando: "crec, crec, POC!" e um "piu-piu" limpinho do bichinho que nasceu
     // (antes era uma "voz" com filtros de vogal, que em alguns bichos saía como um grasnado esquisito)
     hatch(kind) {
-      if (!ctx) return; const o = out(0);
+      const o = out(0);
       noise(0.04, 0.4, 4200, 2500, 0, "bandpass", o, 3); noise(0.04, 0.4, 3800, 2200, 0.12, "bandpass", o, 3);
       tone(500, 0.12, "sine", 0.4, 1200, 0.24, o); noise(0.08, 0.3, 6000, 2000, 0.24, "highpass", o);
       [1046, 1318, 1568].forEach((f, i) => tone(f, 0.12, "triangle", 0.12, null, 0.3 + i * 0.05, o));
       const pf = { pulo: 1250, turbo: 1000, chute: 1150, empurra: 880, fileira: 1400 }[kind] || 1100;
       [[0.44, 1, 1.3], [0.56, 1.15, 1.6]].forEach(([d, a, b]) => { tone(pf * a, 0.09, "sine", 0.16, pf * b, d, o, 0.01); tone(pf * a * 2, 0.06, "sine", 0.03, pf * b * 2, d, o, 0.01); });
     },
+    // transição entre telas: "fuuush" curto e macio, passando da esquerda para a direita
+    whoosh()   {
+      if (!gap('whoosh', 0.08)) return;
+      const t = ctx.currentTime; let dest = out(0);
+      if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.setValueAtTime(-0.5, t); p.pan.linearRampToValueAtTime(0.5, t + 0.3); p.connect(bus); p.connect(send()); dest = p; }
+      nz({ dur: 0.32, vol: 0.34, f0: 300, fm: 1700, fmT: 0.17, f1: 500, type: 'bandpass', q: 0.9, att: 0.15, dest });
+      nz({ dur: 0.28, vol: 0.05, f0: 2500, fm: 6000, fmT: 0.16, f1: 3000, type: 'bandpass', q: 1.5, att: 0.14, delay: 0.02, dest }); // ar
+      syn(150, 0.3, { type: 'sine', vol: 0.07, to: 85, att: 0.12, dest });                                                         // corpo
+    },
+    // cartão de prêmio aparecendo: "plim!" brilhante e curto
+    award()    {
+      if (!gap('award', 0.05)) return; const o = out(0);
+      syn(523, 0.22, { type: 'triangle', vol: 0.08, att: 0.002, dest: o });
+      bell(1568, 0.4, 0.11, 0, o); bell(2093, 0.65, 0.14, 0.055, o);
+      nz({ dur: 0.25, vol: 0.022, f0: 8000, f1: 10000, type: 'highpass', att: 0.01, delay: 0.05, dest: o });
+    },
+    // portal mágico: "vuuíp!" subindo, com coro brilhante e cintilado no final
+    warp()     {
+      if (!gap('warp', 0.08)) return; const o = out(0), k = rp(0.04);
+      syn(330 * k, 0.34, { types: ['triangle', 'triangle'], det: 14, vol: 0.2, to: 1760 * k, toT: 0.3, att: 0.03, dest: o });
+      syn(660 * k, 0.3, { type: 'sine', vol: 0.06, to: 3520 * k, toT: 0.28, att: 0.04, dest: o });
+      nz({ dur: 0.34, vol: 0.05, f0: 1500, fm: 7000, fmT: 0.28, f1: 6000, type: 'bandpass', q: 2.5, att: 0.12, dest: o });
+      [2093, 2637, 3136].forEach((f, i) => bell(f * k, 0.12, 0.035, 0.2 + i * 0.045, o, 1));
+    },
   };
-  // bomba no chão e explosões vão para o volume "Bombas"; o resto, para "Efeitos"
+  // bomba no chão e explosões vão para o volume "Bombas"; o resto, para "Efeitos".
+  // Tudo passa por onBus, que não faz nada (e nunca dá erro) enquanto o áudio não foi liberado.
   for (const k of Object.keys(sfx)) { const f = sfx[k], c = k === 'boom' || k === 'place' ? 'boom' : 'fx'; sfx[k] = (...a) => onBus(c, () => f(...a)); }
 
   // ---- Vozes dos personagens ----
@@ -525,8 +717,10 @@ const Audio2 = (() => {
   }
 
   // ===== Música: 3 músicas (menu, partida e Pressa) tocadas num sequenciador preso ao relógio do áudio =====
-  // Cada música tem bateria, baixo, melodia e arpejo; as partes entram aos poucos e mudam a cada 4 compassos,
-  // com virada de bateria no fim de cada parte. A da partida muda de tom a cada rodada.
+  // Cada música tem bateria, baixo, "cama" de acordes (pad), arpejo e melodia com eco no tempo.
+  // Para não cansar, a música tem partes: "full" (tudo), "groove" (sem melodia, arpejo em destaque)
+  // e "break" (respiro: só acordes, arpejo e bumbo leve). Virada de bateria e prato nas trocas de parte.
+  // A da partida muda de tom a cada rodada.
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
   const bars = s => s.map(b => b.trim().split(/\s+/).map(x => x === '.' ? null : +x));
   const SONGS = {
@@ -539,7 +733,8 @@ const Audio2 = (() => {
         '17 . 21 . 24 . 21 . 19 . 17 . 16 . 14 .', '14 . 19 . 23 . 21 . 19 . . . 14 . 11 .',
         '24 . 23 24 . 19 . 16 19 . 16 . 12 . . .', '21 . 19 21 . 16 . 12 16 . 19 . 21 . . .',
         '17 19 21 . 24 . 21 . 17 19 21 . 26 . 24 .', '23 . . 21 19 . . 17 14 . 16 . 19 . . .']),
-      lead: 'square', leadVol: 0.16,
+      lead: 'square', leadVol: 0.2, leadCut: 2600, echo: 0.28, pad: 0.05,
+      form: ['full', 'full', 'groove', 'break'],
     },
     // partida: animada e com pegada (Lá menor: Lá m, Fá, Dó, Sol)
     game: {
@@ -550,81 +745,123 @@ const Audio2 = (() => {
         '15 . 15 19 . 22 . 19 . 17 15 . 14 . 15 .', '14 . 17 . 22 . 17 . 14 . 10 . 14 15 17 .',
         '24 . 22 24 . 19 . 15 . 17 19 . 15 . 12 .', '20 . 19 20 . 15 . 12 . 15 17 . 19 . 20 .',
         '22 . 19 22 . 27 . 22 19 . 22 . 24 . 22 .', '26 . . 24 22 . . 19 17 . 14 . 17 19 22 .']),
-      lead: 'square', leadVol: 0.15, intro: 1,
+      lead: 'square', leadVol: 0.19, leadCut: 2800, echo: 0.2, pad: 0.04, intro: 1,
+      form: ['full', 'full', 'full', 'full', 'groove', 'break'],
     },
     // Pressa: a mesma da partida, bem mais rápida, com bumbo reto e sirene
     hurry: {
       bpm: 162, swing: 0, key: 57, prog: [[0, 'm'], [8, ''], [3, ''], [10, '']],
-      kick: 'x...x...x...x...', snare: '....x.......x.xx', hat: 'xoxoxoxoxoxoxoxo', bass: 'rorororororororo', arp: 'xxxxxxxxxxxxxxxx',
-      mel: null, lead: 'sawtooth', leadVol: 0.1, siren: true,
+      kick: 'x...x...x...x...', snare: '....x.......x.xx', hat: 'xoxoxoxoxoxoxoxo', bass: 'rorororororororo', arp: 'x.xxx.xxx.xxx.xx',
+      mel: null, lead: 'sawtooth', leadVol: 0.14, leadCut: 2400, echo: 0.12, pad: 0.035, siren: true,
+      form: ['full'],
     },
   };
   SONGS.hurry.mel = SONGS.game.mel;
-  let song = null, songName = null, songBus = null, nextT = 0, sStep = 0, keyShift = 0, schedTimer = null;
+  let song = null, songName = null, songBus = null, chn = null, nextT = 0, sStep = 0, keyShift = 0, schedTimer = null;
   function stopSong() {
     clearInterval(schedTimer); schedTimer = null;
-    if (songBus && ctx) { const b = songBus, t = ctx.currentTime; b.gain.cancelScheduledValues(t); b.gain.setValueAtTime(b.gain.value, t); b.gain.linearRampToValueAtTime(0.0001, t + 0.08); setTimeout(() => b.disconnect(), 400); }
-    songBus = null;
+    if (songBus && ctx) {
+      const b = songBus, s = chn && chn.send, t = ctx.currentTime;
+      for (const x of [b, s]) if (x) { x.gain.cancelScheduledValues(t); x.gain.setValueAtTime(x.gain.value, t); x.gain.linearRampToValueAtTime(0.0001, t + 0.08); }
+      setTimeout(() => { try { b.disconnect(); if (s) s.disconnect(); } catch (e) {} }, 400);
+    }
+    songBus = null; chn = null;
   }
   function startSong(name, delay = 0) {
     stopSong(); songName = name;
     if (!ctx || !musicOn || !name) return;
-    song = SONGS[name]; sStep = 0; nextT = ctx.currentTime + 0.06 + delay;
-    if (name === 'game') keyShift = [0, 2, -2, 3, -3][(Math.random() * 5) | 0]; // cada rodada num tom
-    if (name === 'menu') keyShift = 0;
-    songBus = ctx.createGain(); songBus.gain.value = 1; songBus.connect(musicGain);
-    schedTimer = setInterval(schedule, 25);
+    try {
+      song = SONGS[name]; sStep = 0; nextT = ctx.currentTime + 0.06 + delay;
+      if (name === 'game') keyShift = [0, 2, -2, 3, -3][(Math.random() * 5) | 0]; // cada rodada num tom
+      if (name === 'menu') keyShift = 0;
+      songBus = ctx.createGain(); songBus.gain.value = 1; songBus.connect(musicGain);
+      // canais fixos da música (criados uma vez por música, não por nota): cada instrumento tem o seu filtro
+      const f = (type, fr, q) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = fr; b.Q.value = q; b.connect(songBus); return b; };
+      chn = { lead: f('lowpass', song.leadCut, 0.7), arp: f('lowpass', 2200, 0.6), pad: f('lowpass', 950, 0.6), hat: f('highpass', 7000, 0.7), send: ctx.createGain() };
+      chn.send.gain.value = song.echo; chn.lead.connect(chn.send); chn.arp.connect(chn.send); chn.send.connect(echoIn);
+      echoDelay.delayTime.setValueAtTime(60 / song.bpm * 0.75, ctx.currentTime); // eco de 3/16 (pontuado)
+      schedTimer = setInterval(schedule, 25);
+    } catch (e) { stopSong(); }
   }
   function schedule() {
     if (!ctx || !song || !songBus) return;
     if (nextT < ctx.currentTime - 0.2) nextT = ctx.currentTime + 0.05; // aba ficou em segundo plano: pula em vez de embolar
     const spb = 60 / song.bpm / 4;
-    while (nextT < ctx.currentTime + 0.12) {
-      playStep(sStep, nextT, spb);
-      nextT += spb * (sStep % 2 ? 1 - song.swing : 1 + song.swing);
-      sStep++;
-    }
+    try {
+      while (nextT < ctx.currentTime + 0.12) {
+        playStep(sStep, nextT, spb);
+        nextT += spb * (sStep % 2 ? 1 - song.swing : 1 + song.swing);
+        sStep++;
+      }
+    } catch (e) { nextT = ctx.currentTime + 0.1; }
   }
   // instrumentos (todos vão para songBus, que some suave quando a música troca)
   const at = t => Math.max(0, t - ctx.currentTime);
-  function mKick(t, v = 1) { tone(150, 0.16, 'sine', 0.9 * v, 42, at(t), songBus, 0.002); }
-  function mSnare(t, v = 1) { noise(0.12, 0.42 * v, 2400, 900, at(t), 'bandpass', songBus, 0.8); tone(210, 0.07, 'triangle', 0.3 * v, 150, at(t), songBus); }
-  function mHat(t, open) { noise(open ? 0.14 : 0.035, open ? 0.16 : 0.13, 9000, 7000, at(t), 'highpass', songBus); }
+  function mKick(t, v = 1) { tone(150, 0.17, 'sine', 0.9 * v, 42, at(t), songBus, 0.002); }
+  function mSnare(t, v = 1) { noise(0.13, 0.36 * v, 3200, 1100, at(t), 'bandpass', songBus, 0.7); tone(200, 0.08, 'triangle', 0.3 * v, 150, at(t), songBus); }
+  function mHat(t, open, v = 1) {
+    const s = ctx.createBufferSource(), g = ctx.createGain(), d = open ? 0.16 : 0.04;
+    s.buffer = noiseBuf; s.loop = true;
+    g.gain.setValueAtTime((open ? 0.13 : 0.11) * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+    s.connect(g); g.connect(chn.hat); s.start(t, Math.random() * 1.5); s.stop(t + d + 0.01);
+  }
+  function mCrash(t) { crash(0.07, at(t), songBus, 1.3); }
   function mBass(t, m, d) {
     const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     o.type = 'square'; o.frequency.value = mtof(m);
-    f.type = 'lowpass'; f.Q.value = 6; f.frequency.setValueAtTime(1600, t); f.frequency.exponentialRampToValueAtTime(220, t + d);
+    f.type = 'lowpass'; f.Q.value = 2.5; f.frequency.setValueAtTime(1400, t); f.frequency.exponentialRampToValueAtTime(200, t + d);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.006); g.gain.exponentialRampToValueAtTime(0.001, t + d);
     o.connect(f); f.connect(g); g.connect(songBus); o.start(t); o.stop(t + d + 0.02);
   }
-  function mLead(t, m, d) {
-    const f = mtof(m);
-    tone(f, d, song.lead, song.leadVol, null, at(t), songBus, 0.008);
-    tone(f * 2, d * 0.7, 'triangle', song.leadVol * 0.35, null, at(t), songBus, 0.008);
+  // melodia: 2 osciladores levemente desafinados (coro) num canal com filtro e eco
+  function mLead(t, m, d, v = 1, type = song.lead) {
+    const fr = mtof(m), g = ctx.createGain(), V = song.leadVol * v * 0.5;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(V, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(V * 0.55, t + d * 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    g.connect(chn.lead);
+    for (const det of [-6, 6]) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = fr; o.detune.value = det; o.connect(g); o.start(t); o.stop(t + d + 0.02); }
+  }
+  // "cama" de acordes: 3 serras macias (filtradas) que entram e saem devagar, uma vez por compasso
+  function mPad(t, notes, len, v) {
+    const g = ctx.createGain(), end = t + len;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + Math.min(0.25, len * 0.3));
+    g.gain.setValueAtTime(v, end - 0.05); g.gain.linearRampToValueAtTime(0.0001, end + 0.2);
+    g.connect(chn.pad);
+    notes.forEach((m, i) => { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(m); o.detune.value = i % 2 ? 7 : -7; o.connect(g); o.start(t); o.stop(end + 0.25); });
   }
   function playStep(i, t, spb) {
     const S = song, st = i % 16, bar = Math.floor(i / 16), nb = S.prog.length;
     const ch = S.prog[bar % nb], phrase = Math.floor(bar / nb), key = S.key + keyShift;
     const root = key + ch[0], tones = [0, ch[1] === 'm' ? 3 : 4, 7];
-    const fill = bar % (nb * 2) === nb * 2 - 1 && st >= 12; // virada no fim de cada parte
-    const intro = S.intro && phrase < S.intro;
+    const intro = !!S.intro && phrase < S.intro, p = phrase - (S.intro || 0), F = S.form;
+    const sec = intro ? 'intro' : F[p % F.length], next = F[(p + 1) % F.length], prev = p <= 0 ? 'intro' : F[(p - 1) % F.length];
+    const brk = sec === 'break';
+    // virada de bateria: no fim de cada 2 partes e antes de toda troca de parte
+    const fill = bar % nb === nb - 1 && st >= 12 && (p % 2 === 1 || next !== sec || intro);
     // bateria
-    if (S.kick[st] === 'x' && !(fill && st > 12)) mKick(t);
-    if (fill) mSnare(t, 0.6 + (st - 12) * 0.15);
-    else if (S.snare[st] === 'x') mSnare(t);
-    if (!intro || st % 4 === 0) { if (S.hat[st] === 'x') mHat(t, false); else if (S.hat[st] === 'o') mHat(t, true); }
-    // baixo
+    if (brk) { if (st === 0 || st === 8) mKick(t, 0.6); }
+    else if (S.kick[st] === 'x' && !(fill && st > 12)) mKick(t);
+    if (fill) mSnare(t, 0.45 + (st - 12) * 0.15);
+    else if (!brk && S.snare[st] === 'x') mSnare(t);
+    if (intro) { if (st % 4 === 0 && S.hat[st] !== '.') mHat(t, false); }
+    else if (brk) { if (st % 4 === 2) mHat(t, false, 0.7); }
+    else if (S.hat[st] === 'x') mHat(t, false); else if (S.hat[st] === 'o') mHat(t, true);
+    if (st === 0 && bar % nb === 0 && !intro && !brk && (p % 2 === 0 || prev !== sec)) mCrash(t);
+    // baixo (no respiro, notas longas só no tempo forte)
     const b = S.bass[st];
-    if (b !== '.') mBass(t, root - 24 + (b === 'f' ? 7 : b === 'o' ? 12 : 0), spb * 1.6);
-    // arpejo do acorde (entra na segunda volta)
-    if (phrase >= 1 && S.arp[st] === 'x') {
-      const n = root + 12 + tones[st % 3] + (st % 6 >= 3 ? 12 : 0);
-      tone(mtof(n), spb * 0.9, 'triangle', 0.07, null, at(t), songBus);
+    if (brk) { if (st === 0 || st === 8) mBass(t, root - 24, spb * 6); }
+    else if (b !== '.') mBass(t, root - 24 + (b === 'f' ? 7 : b === 'o' ? 12 : 0), spb * 1.6);
+    // cama de acordes: um acorde por compasso, mais presente quando a melodia descansa
+    if (st === 0) mPad(t, [root - 12 + tones[0], root - 12 + tones[1], root - 12 + tones[2]], spb * 16, S.pad * (sec === 'full' ? 0.7 : 1.15));
+    // arpejo do acorde (entra depois da introdução); no "groove" sobe uma oitava e fica em destaque
+    if ((phrase >= 1 || !S.intro) && !intro && S.arp[st] === 'x' && (!brk || st % 2 === 0)) {
+      const up = sec === 'groove' ? 12 : 0, n = root + 12 + up + tones[st % 3] + (st % 6 >= 3 ? 12 : 0);
+      tone(mtof(n), spb * 0.9, 'triangle', sec === 'groove' ? 0.1 : brk ? 0.06 : 0.07, null, at(t), chn.arp);
     }
-    // melodia (na partida, depois da introdução); alterna parte A e B
-    if (S.mel && !intro) {
-      const m = S.mel[(bar % (nb * 2))][st];
-      if (m != null) mLead(t, key + m, spb * 1.7);
+    // melodia (só nas partes "full"); alterna parte A e B. Na segunda volta ganha uma voz uma oitava abaixo.
+    if (S.mel && sec === 'full') {
+      const m = S.mel[((bar - (S.intro || 0) * nb) % (nb * 2) + nb * 2) % (nb * 2)][st];
+      if (m != null) { mLead(t, key + m, spb * 1.7); if (p % 4 >= 2) mLead(t, key + m - 12, spb * 1.7, 0.45, 'triangle'); }
     }
     // sirene da Pressa a cada 2 compassos
     if (S.siren && st === 0 && bar % 2 === 0) { tone(mtof(key + 24), spb * 7, 'triangle', 0.08, mtof(key + 29), at(t), songBus, 0.05); tone(mtof(key + 29), spb * 7, 'triangle', 0.08, mtof(key + 24), at(t + spb * 8), songBus, 0.05); }
@@ -651,8 +888,10 @@ const Audio2 = (() => {
   let slept = false;
   function sleep(on) {
     if (!ctx) return;
-    if (on && ctx.state === 'running') { slept = true; ctx.suspend().catch(() => {}); }
-    else if (!on && slept) { slept = false; ctx.resume().catch(() => {}); }
+    try {
+      if (on && ctx.state === 'running') { slept = true; const p = ctx.suspend(); if (p && p.catch) p.catch(() => {}); }
+      else if (!on && slept) { slept = false; const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); }
+    } catch (e) {}
   }
   const voiceOut = (...a) => onBus('voice', () => voice(...a));
   return { unlock, sleep, sfx, voice: voiceOut, music, want, toggleMusic, setVol, vol: k => VOL[k], setMute, get muted() { return muted; }, get musicOn() { return musicOn; }, get ready() { return !!ctx && ctx.state === 'running'; } };

@@ -2,7 +2,7 @@
 const App = {
   scene: 'title', t: 0, sel: 0, fade: 0,
   slots: [0, 1, 2, 3, 4].map(i => ({ type: 'off', device: null, ch: i * 2, ready: false, bump: 0 })),
-  rules: { arena: 0, wins: 3, time: 2, hurry: 0, fall: 1, revenge: 0, items: 1, specials: 0, cpus: 'auto', level: 1, sel: 0 },
+  rules: { arena: 0, teams: 0, portals: 0, wins: 3, time: 2, hurry: 0, fall: 1, revenge: 0, items: 1, specials: 0, cpus: 'auto', level: 1, sel: 0 },
   match: null, game: null, pauseSel: 0, confetti: [],
 };
 // regras do jeito original (usadas pelo "Restaurar padrão")
@@ -19,10 +19,13 @@ function goto(scene) { App.scene = scene; App.sel = 0; }
 function S(W, H) { return Math.min(W, H); }
 
 // --------- TÍTULO ---------
-const TITLE_ITEMS = ['JOGAR', 'TESTE DE CONTROLES', 'COMO JOGAR', 'SOM'];
-const titleItems = () => TITLE_ITEMS;
-function titleUpdate() {
+const TITLE_ITEMS = ['JOGAR', 'PERSONAGENS', 'RECORDES', 'TESTE DE CONTROLES', 'COMO JOGAR', 'SOM'];
+// o dono do jogo vê também os pedidos de personagem esperando aprovação
+const titleItems = () => typeof Personalizar !== 'undefined' && Personalizar.dono ? TITLE_ITEMS.concat([`📩 PEDIDOS (${Personalizar.pendentes})`]) : TITLE_ITEMS;
+function titleUpdate(dt) {
   const items = titleItems();
+  if (demoAnyInput()) App.idleT = 0; else demoIdle(dt);
+  if (App.scene !== 'title') return;
   if (App.sel >= items.length) App.sel = 0;
   for (const d of Input.list()) {
     const n = Input.nav(d.id);
@@ -30,10 +33,14 @@ function titleUpdate() {
     if (n.down) { App.sel = (App.sel + 1) % items.length; Audio2.sfx.move(); }
     if (Input.pressed(d.id, 'confirm')) {
       Audio2.sfx.select();
-      if (App.sel === 0) openSelect(d.id);
-      else if (App.sel === 1) goto('pads');
-      else if (App.sel === 2) goto('help');
-      else openSom('title');
+      const it = items[App.sel];
+      if (it === 'JOGAR') openSelect(d.id);
+      else if (it === 'PERSONAGENS') Personalizar.abrirEditor(0);
+      else if (it === 'RECORDES') goto('recordes');
+      else if (it === 'TESTE DE CONTROLES') goto('pads');
+      else if (it === 'COMO JOGAR') goto('help');
+      else if (it === 'SOM') openSom('title');
+      else Personalizar.abrirPedidos();
       return;
     }
   }
@@ -53,15 +60,19 @@ function titleDraw(ctx, W, H) {
     const hop = Math.max(0, Math.sin(t * 5 - i * 0.9)) * s * 0.015;
     drawCharacter(ctx, c, x, floorY - hop, csz, { t: t + i, moving: true, dir: 'right' });
   });
-  UI.logo(ctx, W / 2 - s * 0.05, H * 0.2, s * 0.15, t);
+  const el = t - (App.sceneT || -9), ease = k => { k = Math.max(0, Math.min(1, k)); return 1 - Math.pow(1 - k, 3); };
+  { const k = Math.max(0, Math.min(1, el / 0.55)), drop = k < 1 ? (1 - k) * (1 - k) * -H * 0.35 + Math.sin(k * Math.PI) * s * 0.02 : 0;
+    ctx.save(); ctx.translate(0, drop); UI.logo(ctx, W / 2 - s * 0.05, H * 0.2, s * 0.15, t); ctx.restore(); }
   const touch = typeof Toque !== 'undefined' && Toque.active;
   const items = titleItems(), by0 = H * (touch ? 0.37 : 0.4);
   // (celular deitado com 5 botões: encolhe um pouco para caber acima do palco)
   const bw = Math.min(W * 0.7, s * 0.55), bh = Math.min(s * (touch ? 0.085 : 0.062), (floorY - csz * 0.9 - by0) / (items.length * 1.3));
   items.forEach((it, i) => {
     const label = it;
-    const by = by0 + i * bh * 1.3;
+    const by = by0 + i * bh * 1.3, k = ease((el - 0.15 - i * 0.07) / 0.35);
+    if (k < 1) { ctx.save(); ctx.globalAlpha = k; ctx.translate((1 - k) * (i % 2 ? 1 : -1) * W * 0.4, 0); }
     UI.button(ctx, W / 2 - bw / 2, by, bw, bh, label, App.sel === i, t);
+    if (k < 1) ctx.restore();
     Toque.zone(W / 2 - bw / 2 - 10, by - bh * 0.15, bw + 20, bh * 1.3, () => { App.sel = i; Toque.press('confirm'); });
   });
   // controles conectados
@@ -195,7 +206,8 @@ function selectDraw(ctx, W, H) {
     : { xl: M.x, xr: W - M.x, yb: H * 0.86 };
   const rects = slotRects(W, H, shown.length, opt);
   const footW = touch && !portrait ? W - M.x * 2 : W * 0.92; // largura livre para dicas/botão
-  shown.forEach((i, k) => {
+  const elS = t - (App.sceneT || -9);
+  const drawCard = (i, k) => {
     const sl = App.slots[i];
     if (rects[k].wide) return selectCardWide(ctx, sl, i, rects[k], s, t, touch, mine);
     const { x, y, cw, ch } = rects[k], col = PLAYER_COLORS[i];
@@ -228,6 +240,7 @@ function selectDraw(ctx, W, H) {
       const pulse = 0.6 + Math.sin(t * 4 + i) * 0.4;
       ctx.globalAlpha = 0.25; drawCharacter(ctx, CHARACTERS[(Math.floor(t * 1.5) + i * 3) % CHARACTERS.length], x + cw / 2, y + ch * 0.47, cw * 0.45, { t }); ctx.globalAlpha = 1;
       ctx.fillStyle = 'rgba(8,10,30,0.55)'; ctx.fillRect(x, y + ch * 0.25, cw, ch * 0.35);
+      ctx.save(); ctx.setLineDash([10, 8]); ctx.lineDashOffset = -t * 30; ctx.strokeStyle = col; ctx.globalAlpha = 0.35 + pulse * 0.3; ctx.lineWidth = 3; roundRect(ctx, x + 6, y + hh + 6, cw - 12, ch - hh - 12, 14); ctx.stroke(); ctx.restore();
       ctx.globalAlpha = pulse;
       if (!touch) UI.btnIcon(ctx, 'A', x + cw / 2, y + ch * 0.36, s * 0.03);
       ctx.globalAlpha = 1;
@@ -283,6 +296,14 @@ function selectDraw(ctx, W, H) {
       ctx.restore();
     }
     ctx.restore();
+  };
+  // os cards sobem um depois do outro quando a tela abre
+  shown.forEach((i, k) => {
+    const kk = Math.max(0, Math.min(1, (elS - 0.08 - k * 0.07) / 0.35));
+    if (kk >= 1) return drawCard(i, k);
+    if (kk <= 0) return;
+    const e = 1 - Math.pow(1 - kk, 3);
+    ctx.save(); ctx.globalAlpha = e; ctx.translate(0, (1 - e) * H * 0.25); drawCard(i, k); ctx.restore();
   });
   const touchHint = touch ? 'Toque nas setas ◀ ▶ ou use o direcional  •  toque no personagem ou aperte A para confirmar'
     : rects[0] && rects[0].wide ? 'Toque nas setas ◀ ▶ para trocar  •  toque no personagem para confirmar'
@@ -380,21 +401,23 @@ const RULE_ROWS = [
   ['Blocos caindo','Espiral: os blocos fecham da borda para o centro. Chuva: caem em lugares sorteados por toda a tela.'],
   ['Velocidade da queda', 'De quanto em quanto tempo cai um novo bloco do céu.'],
   ['Vingança', 'Quem é eliminado anda num carrinho pela borda e arremessa bombas; se acertar alguém, volta para a arena. Sempre: continua até o fim. Até a queda: os carrinhos vão embora quando os blocos começam a cair.'],
-  ['Vingança na Queda', '(junto com a Vingança)'], // não aparece mais: virou um dos valores da Vingança
+  ['Times', 'Todos contra todos: cada um por si. Vermelho x Azul: J1, J3 e J5 contra J2 e J4 — vence o time que sobrar (cuidado: a bomba do seu time também machuca!).'],
   ['Power-ups', 'Aperte A para escolher quais itens aparecem escondidos nos blocos e quantos de cada. ◀ ▶ troca entre os modelos prontos.'],
   ['Quantidade de NPCs', 'Quantos jogadores controlados pelo computador (NPCs) entram na partida.'],
   ['NPCs (contra quem jogar)', 'Aperte A para escolher os personagens dos NPCs, ou deixar cada um sorteado (?).'],
   ['Dificuldade dos NPCs', 'Fácil: NPCs distraídos, que demoram a fugir e quase não caçam ninguém. Normal: equilibrado. Difícil: espertos e agressivos.'],
   ['Sensibilidade do analógico', 'Quanto precisa empurrar o analógico para o personagem andar. Alta/Máxima: responde com um toquinho. Baixa: só andando com o analógico bem empurrado.'],
   ['COMEÇAR!', 'Aperte A ou START para começar a partida.'],
-  ['Mais opções', 'Blocos caindo, velocidade da queda, Vingança, analógico e Restaurar padrão.'],
+  ['Mais opções', 'Formato da arena, portais mágicos, blocos caindo, velocidade da queda, Vingança, analógico e Restaurar padrão.'],
   ['Restaurar padrão', 'Volta todas as regras da partida para o jeito original. Pergunta antes se você tem certeza.'],
   ['Voltar', 'Volta para as regras principais.'],
+  ['Portais mágicos', 'Liga dois pares de portais na arena: entrou num, sai no outro do mesmo par (mesma cor). Ótimo para fugir das bombas!'],
 ];
 // a tela fica em duas páginas: as regras principais e "Mais opções" (o resto, menos usado)
 const RS_START = 13, RS_MORE = 14, RS_RESET = 15, RS_BACK = 16;
-const RULES_MAIN = [0, 1, 2, 3, 8, 9, 10, 11, RS_MORE, RS_START];
-const RULES_EXTRA = [4, 5, 6, 12, RS_RESET, RS_BACK];
+// tudo numa tela só (a sensibilidade do analógico saiu do menu)
+const RULES_MAIN = [0, 1, 7, 2, 3, 8, 9, 10, 11, 4, 5, 6, 17, RS_RESET, RS_START];
+const RULES_EXTRA = [];
 const RULE_ACTIONS = [RS_MORE, RS_RESET, RS_BACK];
 const rulesMore = () => RULES_EXTRA.includes(App.rules.sel);
 const rulesIds = () => rulesMore() ? RULES_EXTRA : RULES_MAIN;
@@ -416,6 +439,8 @@ function rulesUpdate() {
       const cyc = (v, m) => (v + dir + m) % m;
       if (R.sel === 0) R.arena = cyc(R.arena, ARENAS.length + 1);
       if (R.sel === 1) { R.board = cyc(R.board || 0, BOARD_FORMATS.length); setBoardFormat(R.board); }
+      if (R.sel === 7) R.teams = R.teams ? 0 : 1;
+      if (R.sel === 17) R.portals = R.portals ? 0 : 1;
       if (R.sel === 2) R.wins = Math.max(1, Math.min(7, R.wins + dir));
       if (R.sel === 3) R.time = cyc(R.time, TIME_OPTS.length);
       if (R.sel === 4) R.hurry = cyc(R.hurry, HURRY_OPTS.length);
@@ -497,9 +522,9 @@ function ruleValues() {
   const R = App.rules;
   return [
     R.arena === ARENAS.length ? 'Aleatória' : ARENAS[R.arena].name, BOARD_FORMATS[R.board || 0][0], String(R.wins), TIME_OPTS[R.time][1], HURRY_OPTS[R.hurry][1],
-    ['Lenta', 'Normal', 'Rápida'][R.fall], REVENGE_OPTS[revengeMode(R)], '', itemsSummary(),
+    ['Lenta', 'Normal', 'Rápida'][R.fall], REVENGE_OPTS[revengeMode(R)], R.teams ? 'Vermelho x Azul' : 'Todos contra todos', itemsSummary(),
     (R.cpus === 'auto' ? 'Completar (' + cpuCount() + ')' : String(cpuCount())), cpuCharsSummary(), LEVELS[R.level], Input.STICK_NAMES[Input.stickLevel], '',
-    '', '', '',
+    '', '', '', R.portals ? 'Ligados' : 'Desligados',
   ];
 }
 // celular: opções grandes para o dedo (2 colunas deitado), ◀ ▶ em cada linha, explicação e COMEÇAR embaixo
@@ -513,7 +538,7 @@ function rulesDrawTouch(ctx, W, H) {
   const ids = rulesIds().filter(i => i !== RS_START && (land || more || i > 1));
   const per = Math.ceil(ids.length / cols);
   const mx = W * 0.03, gap = W * 0.02, areaW = land ? W * 0.72 : W - mx * 2, cw = (areaW - gap * (cols - 1)) / cols, top = Math.max(H * 0.12, Math.max(20, s * 0.055) * 2 + s * 0.045); // abaixo do botão de voltar
-  const prevW = land ? 0 : W * 0.5, prevH = land ? 0 : Math.min(H * 0.3, s * 0.06 + prevW / (COLS + 0.8) * (ROWS + 0.9));
+  const prevW = land ? 0 : W * 0.5, prevH = land ? 0 : Math.min(H * 0.22, s * 0.06 + prevW / (COLS + 0.8) * (ROWS + 0.9));
   const btnH = Math.max(38, s * 0.1), foot = land ? s * 0.02 : btnH + s * 0.045;
   const rowsTop = land ? top : top + prevH + s * 0.03; // em pé: as opções começam abaixo da arena
   const rowH = Math.min(s * 0.12, (H - rowsTop - foot) / per), rh = rowH * 0.86, labW = cw * (land ? 0.49 : 0.44) - rh * 0.35 - 6;
@@ -723,7 +748,7 @@ function nextRound() {
   const R = App.rules, M = App.match;
   M.round++;
   const arena = R.arena === ARENAS.length ? ARENAS[(Math.random() * ARENAS.length) | 0] : ARENAS[R.arena];
-  const opts = { hurry: HURRY_OPTS[R.hurry][0], fall: R.fall, itemCounts: R.itemCounts, revenge: R.revenge === 0, revengeHurry: !R.revengeHurry };
+  const opts = { hurry: HURRY_OPTS[R.hurry][0], fall: R.fall, itemCounts: R.itemCounts, revenge: R.revenge === 0, revengeHurry: !R.revengeHurry, teams: !!R.teams, portals: !!R.portals };
   App.game = new Game({ arena, players: M.players, time: TIME_OPTS[R.time][0], wins: M.wins, needWins: M.needWins, opts, round: M.round });
   goto('game'); Audio2.sfx.start(); Audio2.music(true);
 }
