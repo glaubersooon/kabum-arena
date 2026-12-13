@@ -121,23 +121,22 @@
     body.vendo #bStart.on { transform: translateX(-50%) translateY(3px); }
   }
 
-  /* direcional em cruz numa peça só (grafite fosco) + botões de vidro escuro com anel colorido */
-  #dpad { background: none !important; filter: drop-shadow(0 5px 0 rgba(0,0,0,.4)) drop-shadow(0 8px 10px rgba(0,0,0,.25)); }
-  #dpad .seta, #dpad .c { width: 34% !important; height: 34% !important; background: linear-gradient(180deg, #4a4e68, #2b2e44); border-radius: 0; box-shadow: inset 0 2px 0 rgba(255,255,255,.14); }
-  #dpad .seta { color: rgba(255,255,255,.55); transition: background .06s, transform .06s; }
-  #dpad .seta.on { background: linear-gradient(180deg, #ffd65a, #f2a019); color: #4a2400; box-shadow: inset 0 3px 8px rgba(0,0,0,.35); transform: none; }
-  #up { left: 33% !important; top: 0 !important; border-radius: 22% 22% 0 0 !important; } #down { left: 33% !important; bottom: 0 !important; top: auto !important; border-radius: 0 0 22% 22% !important; }
-  #left { left: 0 !important; top: 33% !important; border-radius: 22% 0 0 22% !important; } #right { right: 0 !important; left: auto !important; top: 33% !important; border-radius: 0 22% 22% 0 !important; }
-  #dpad .c { left: 33% !important; top: 33% !important; background: radial-gradient(circle, #23253a 0 34%, rgba(0,0,0,0) 37%), linear-gradient(180deg, #44486a, #2f3248); }
-  .bt { background: rgba(16,14,36,.55) !important; border-width: .6vmin; border-style: solid; box-shadow: 0 4px 10px rgba(0,0,0,.35) !important; transition: transform .07s, background .07s, box-shadow .07s; text-shadow: 0 2px 3px rgba(0,0,0,.5); }
-  .bt.on { transform: scale(.9); filter: none; }
-  #bA { border-color: #5df07a; box-shadow: 0 4px 10px rgba(0,0,0,.35), inset 0 0 16px rgba(93,240,122,.45) !important; }
-  #bB { border-color: #ff6a80; color: #ffd0d8; } #bL { border-color: #6ac4ff; color: #d4eeff; }
-  #bA.on { background: rgba(46,200,84,.9) !important; box-shadow: 0 0 22px rgba(93,240,122,.9) !important; }
-  #bB.on { background: rgba(220,50,80,.9) !important; color: #fff; box-shadow: 0 0 20px rgba(255,106,128,.9) !important; }
-  #bL.on { background: rgba(40,130,220,.9) !important; color: #fff; box-shadow: 0 0 20px rgba(106,196,255,.9) !important; }
-  #bStart { border-color: rgba(255,255,255,.6); border-width: .4vmin; }
-  #bStart.on { background: rgba(255,255,255,.85) !important; color: #1a1440; transform: translateX(-50%) scale(.92); }
+  /* direcional: teclas separadas cinza-grafite (amarela ao apertar); botões redondos coloridos, foscos, que afundam */
+  #dpad { background: none !important; }
+  #dpad .seta { width: 31% !important; height: 31% !important; border-radius: 24% !important; color: rgba(255,255,255,.6); background: linear-gradient(180deg, #4e5270, #2b2e44);
+    box-shadow: 0 5px 0 #181a28, 0 8px 10px rgba(0,0,0,.3), inset 0 2px 0 rgba(255,255,255,.16); transition: background .06s, transform .06s, box-shadow .06s; }
+  #dpad .seta.on { background: linear-gradient(180deg, #ffd65a, #f2a019); color: #4a2400; transform: translateY(4px); box-shadow: 0 1px 0 #8a5200, inset 0 3px 8px rgba(0,0,0,.3); }
+  #up { left: 34.5% !important; top: 0 !important; } #down { left: 34.5% !important; bottom: 0 !important; top: auto !important; }
+  #left { left: 0 !important; top: 34.5% !important; } #right { right: 0 !important; left: auto !important; top: 34.5% !important; }
+  #dpad .c { left: 39% !important; top: 39% !important; width: 22% !important; height: 22% !important; border-radius: 50% !important; background: radial-gradient(circle at 40% 35%, #3a3d56, #202235); box-shadow: inset 0 2px 4px rgba(0,0,0,.5); }
+  .bt { transition: transform .06s, box-shadow .06s, filter .06s; text-shadow: 0 2px 2px rgba(0,0,0,.35); }
+  .bt.on { transform: translateY(4px); filter: brightness(.92); }
+  #bA { background: linear-gradient(180deg, #5ee27a, #23a843); box-shadow: 0 6px 0 #0f5a22, 0 9px 12px rgba(0,0,0,.3), inset 0 3px 0 rgba(255,255,255,.28); }
+  #bB { background: linear-gradient(180deg, #ff6f86, #d02a46); box-shadow: 0 5px 0 #6e1022, 0 8px 10px rgba(0,0,0,.3), inset 0 3px 0 rgba(255,255,255,.28); }
+  #bL { background: linear-gradient(180deg, #62b8ff, #2b78d0); box-shadow: 0 5px 0 #123c70, 0 8px 10px rgba(0,0,0,.3), inset 0 3px 0 rgba(255,255,255,.28); }
+  #bStart { background: linear-gradient(180deg, #8b7cf0, #5a46c8); box-shadow: 0 4px 0 #2a1e6e, 0 6px 8px rgba(0,0,0,.3), inset 0 2px 0 rgba(255,255,255,.28); }
+  #bA.on, #bB.on, #bL.on { box-shadow: 0 1px 0 rgba(0,0,0,.45), inset 0 3px 8px rgba(0,0,0,.25); }
+  #bStart.on { transform: translateX(-50%) translateY(4px); box-shadow: inset 0 3px 6px rgba(0,0,0,.25); }
 </style>
 </head>
 <body>

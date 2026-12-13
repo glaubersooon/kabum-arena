@@ -3,7 +3,7 @@
 //   a cópia guardada só entra sem internet ou se a resposta demorar mais de 3 segundos.
 // - Com o jogo aberto, o botão "Atualizar o jogo" aparece na tela inicial quando sai versão nova
 //   (js/instalar.js compara com o arquivo versao.txt do site).
-const CACHE = 'kabum-v4';
+const CACHE = 'kabum-v5';
 const FILES = [
   './', 'index.html', 'manifest.json', 'css/style.css',
   'icones/icone-192.png', 'icones/icone-512.png', 'icones/icone-512-mask.png', 'icones/icone-180.png',
