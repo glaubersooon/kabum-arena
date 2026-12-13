@@ -1,19 +1,30 @@
 // ===== Telas: pausa, campeão, teste de controles, como jogar =====
 
 // --------- PAUSA ---------
-const PAUSE_ITEMS = ['CONTINUAR', 'SOM', 'SAIR PARA A SELEÇÃO'];
+const PAUSE_ITEMS = ['CONTINUAR', 'REINICIAR PARTIDA', 'VOLTAR ÀS REGRAS', 'SOM', 'VOLTAR PARA O INÍCIO'];
+const PAUSE_SOM = 3;
+function pauseResume() { goto('game'); App.fade = 0; Audio2.music(true, !!(App.game && App.game.hurry)); }
+// recomeça a partida do zero (placar zerado), com os mesmos jogadores, NPCs e regras
+function pauseRestart() {
+  const M = App.match; if (!M) return pauseResume();
+  M.wins = App.slots.map(() => 0); M.round = 0;
+  nextRound();
+}
 function pauseUpdate() {
   const N = PAUSE_ITEMS.length;
   for (const d of Input.list()) {
     const n = Input.nav(d.id);
     if (n.up) { App.pauseSel = (App.pauseSel + N - 1) % N; Audio2.sfx.move(); }
     if (n.down) { App.pauseSel = (App.pauseSel + 1) % N; Audio2.sfx.move(); }
-    if (Input.pressed(d.id, 'start') || Input.pressed(d.id, 'back')) { goto('game'); App.fade = 0; Audio2.music(true, !!(App.game && App.game.hurry)); return; }
+    if (Input.pressed(d.id, 'start') || Input.pressed(d.id, 'back')) { pauseResume(); return; }
     if (Input.pressed(d.id, 'confirm')) {
       Audio2.sfx.select();
-      if (App.pauseSel === 0) { goto('game'); App.fade = 0; Audio2.music(true, !!(App.game && App.game.hurry)); }
-      else if (App.pauseSel === 1) openSom('pause');
-      else { Audio2.music(false); openSelect(); }
+      const k = App.pauseSel;
+      if (k === 0) pauseResume();
+      else if (k === 1) pauseRestart();
+      else if (k === 2) { Audio2.music(false); App.rules.sel = 0; goto('rules'); }
+      else if (k === PAUSE_SOM) openSom('pause');
+      else { Audio2.music(false); App.sel = 0; goto('title'); } // tela inicial
       return;
     }
   }
@@ -21,12 +32,13 @@ function pauseUpdate() {
 function pauseDraw(ctx, W, H) {
   Render.draw(ctx, App.game, W, H);
   ctx.fillStyle = 'rgba(6,4,20,0.65)'; ctx.fillRect(0, 0, W, H);
-  const s = Math.min(W, H), big = touchOn(), pw = Math.min(W * 0.8, s * (big ? 0.95 : 0.6)), ph = s * (big ? 0.66 : 0.42), px = W / 2 - pw / 2, py = H / 2 - ph / 2 - (big ? s * 0.04 : 0);
+  const s = Math.min(W, H), big = touchOn(), pw = Math.min(W * 0.8, s * (big ? 0.95 : 0.6)), ph = Math.min(H * 0.86, s * (big ? 0.95 : 0.6)), px = W / 2 - pw / 2, py = H / 2 - ph / 2 - (big ? s * 0.03 : 0);
   UI.glass(ctx, px, py, pw, ph, 24, '#ffd23a', true);
-  UI.title(ctx, 'PAUSA', W / 2, py + ph * 0.24, s * 0.08, '#ffd23a');
+  UI.title(ctx, 'PAUSA', W / 2, py + ph * 0.16, s * 0.075, '#ffd23a');
+  const step = ph * 0.142, bh = ph * 0.108, y0 = py + ph * 0.25;
   PAUSE_ITEMS.forEach((it, i) => {
-    UI.button(ctx, px + pw * 0.12, py + ph * 0.34 + i * ph * 0.19, pw * 0.76, ph * 0.14, it, App.pauseSel === i, App.t);
-    Toque.zone(px + pw * 0.08, py + ph * 0.325 + i * ph * 0.19, pw * 0.84, ph * 0.17, () => { App.pauseSel = i; Toque.press('confirm'); });
+    UI.button(ctx, px + pw * 0.12, y0 + i * step, pw * 0.76, bh, it, App.pauseSel === i, App.t);
+    Toque.zone(px + pw * 0.08, y0 + i * step - (step - bh) / 2, pw * 0.84, step, () => { App.pauseSel = i; Toque.press('confirm'); });
   });
   UI.hints(ctx, [['A', 'escolher'], ['START', 'voltar ao jogo']], W / 2, py + ph + s * 0.05, s * 0.022, W * 0.9, 'Toque numa opção');
 }
@@ -51,7 +63,7 @@ function somToggle() { Audio2.setMute(!Audio2.muted); if (!Audio2.muted) Audio2.
 function somSet(k, v) { if (v < 0 || v > 10 || v === Audio2.vol(k)) return; Audio2.setVol(k, v); somPreview(k); }
 function somClose() {
   Audio2.sfx.back();
-  if (App.somFrom === 'pause' && App.game) { Audio2.music(false); goto('pause'); App.pauseSel = 1; }
+  if (App.somFrom === 'pause' && App.game) { Audio2.music(false); goto('pause'); App.pauseSel = PAUSE_SOM; }
   else { goto('title'); App.sel = TITLE_ITEMS.indexOf('SOM'); }
 }
 function somUpdate() {

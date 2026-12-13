@@ -409,7 +409,7 @@ function rulesUpdate() {
       if (R.sel === 9) { const opts = ['auto', 0, 1, 2, 3, 4]; R.cpus = opts[(opts.indexOf(R.cpus) + dir + opts.length) % opts.length]; }
       if (R.sel === 11) R.level = cyc(R.level, 3);
       if (R.sel === 12) Input.setStickLevel(Input.stickLevel + dir);
-      try { localStorage.setItem('kabum-rules', JSON.stringify(R)); } catch (e) {}
+      saveRules();
     }
     if (Input.pressed(d.id, 'back')) { Audio2.sfx.back(); for (const s of App.slots) s.ready = false; goto('select'); return; }
     if (Input.pressed(d.id, 'start') || (Input.pressed(d.id, 'confirm') && R.sel === N - 1)) { startMatch(); return; }
@@ -445,7 +445,7 @@ function rulesDrawTouch(ctx, W, H) {
   const ids = []; for (let i = land ? 0 : 2; i < NO; i++) ids.push(i);
   const per = Math.ceil(ids.length / cols);
   const mx = W * 0.03, gap = W * 0.02, areaW = land ? W * 0.72 : W - mx * 2, cw = (areaW - gap * (cols - 1)) / cols, top = Math.max(H * 0.12, Math.max(20, s * 0.055) * 2 + s * 0.045); // abaixo do botão de voltar
-  const prevW = land ? 0 : W * 0.6, prevH = land ? 0 : Math.min(H * 0.3, s * 0.06 + prevW / (COLS + 0.8) * (ROWS + 0.9));
+  const prevW = land ? 0 : W * 0.5, prevH = land ? 0 : Math.min(H * 0.3, s * 0.06 + prevW / (COLS + 0.8) * (ROWS + 0.9));
   const btnH = Math.max(38, s * 0.1), foot = land ? s * 0.02 : btnH + s * 0.045;
   const rowsTop = land ? top : top + prevH + s * 0.03; // em pé: as opções começam abaixo da arena
   const rowH = Math.min(s * 0.14, (H - rowsTop - foot) / per), rh = rowH * 0.86, labW = cw * (land ? 0.49 : 0.44) - rh * 0.35 - 6;
@@ -484,11 +484,13 @@ function rulesDrawTouch(ctx, W, H) {
   arenaPreview(ctx, px, py, pw, ph, t, s);
   // tocar na arena troca para a próxima
   Toque.zone(px, py, pw, ph, () => { R.sel = 0; Toque.press('right'); });
-  const sel = on ? 0 : R.sel, fs = land ? s * 0.034 : s * 0.028;
+  const sel = on ? 0 : R.sel, fs = land ? s * 0.034 : s * 0.024;
   let dx = land ? px : px + pw + W * 0.03, dw = land ? pw : W - mx - dx, dy0 = land ? py + ph + s * 0.02 : py, dh = land ? by - dy0 - s * 0.02 : ph;
   if (!land) {
     // em pé: Arena e Formato bem discretos ao lado da arena (◀ valor ▶)
-    const lh2 = s * 0.032, sh = Math.min(s * 0.075, ph * 0.17);
+    // a caixa da Arena começa na mesma altura do quadro da arena (abaixo do nome dela)
+    const lh2 = s * 0.032, sh = Math.min(s * 0.075, ph * 0.17), boxTop = py + Math.min(ph * 0.13, s * 0.04) * 1.5;
+    dy0 = boxTop - lh2 * 1.15; dh = py + ph - dy0;
     [0, 1].forEach(i => {
       const y0 = dy0 + i * (lh2 + sh + s * 0.025), y = y0 + lh2 * 1.15, onR = R.sel === i, aw = sh * 0.62;
       UI.fit(ctx, i ? 'Formato' : 'Arena', dx, y0 + lh2 * 0.85, dw, lh2 * 0.85, onR ? '#ffd23a' : '#aab0d8', 'bold', 'left');

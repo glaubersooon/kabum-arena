@@ -30,12 +30,22 @@ function itemsSummary() {
   if (!Array.isArray(R.cpuChars)) R.cpuChars = [];
   while (R.cpuChars.length < App.slots.length) R.cpuChars.push(-1); // regras salvas com 4 vagas ganham a 5ª sorteada
   R.cpuChars.length = App.slots.length;
-  if (R.chv !== 2) { R.cpuChars = R.cpuChars.map(v => v >= 10 ? v + 1 : v); R.chv = 2; } // Gustavo entrou depois dos 10 humanos: bichos andaram uma casa
+  if (R.chv !== 2 && R.chv !== 3) { R.cpuChars = R.cpuChars.map(v => v >= 10 ? v + 1 : v); R.chv = 2; } // Gustavo entrou depois dos 10 humanos: bichos andaram uma casa
+  const idx = id => CHARACTERS.findIndex(c => c.id === id);
+  if (R.chv === 2) { // até aqui os NPCs escolhidos eram guardados pelo número na lista antiga
+    const OLD = ['joao', 'bianca', 'giovanna', 'bruno', 'regina', 'glauber', 'hingrid', 'camila', 'rhavi', 'natasha', 'gustavo',
+      'faisca', 'pingo', 'brasa', 'lima', 'nuvem', 'jabu', 'pipoca', 'tuim', 'beethoven'];
+    R.cpuChars = R.cpuChars.map(v => v >= 0 && OLD[v] ? idx(OLD[v]) : -1); R.chv = 3;
+  } else if (Array.isArray(R.cpuIds)) R.cpuChars = R.cpuChars.map((v, i) => R.cpuIds[i] ? idx(R.cpuIds[i]) : -1); // agora pelo nome: a ordem pode mudar à vontade
   R.cpuChars = R.cpuChars.map(v => (Number.isInteger(v) && v >= -1 && v < CHARACTERS.length) ? v : -1);
   if (!(R.board >= 0 && R.board < BOARD_FORMATS.length)) R.board = 0;
   setBoardFormat(R.board);
 })();
-function saveRules() { try { localStorage.setItem('kabum-rules', JSON.stringify(App.rules)); } catch (e) {} }
+function saveRules() {
+  const R = App.rules;
+  R.cpuIds = (R.cpuChars || []).map(v => v >= 0 && CHARACTERS[v] ? CHARACTERS[v].id : null);
+  try { localStorage.setItem('kabum-rules', JSON.stringify(R)); } catch (e) {}
+}
 
 let itemsSel = 0, itemsRoom = 0;
 function openItems() {

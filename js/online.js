@@ -79,8 +79,17 @@ const QR = (() => {
 
 const Online = (() => {
   const web = location.protocol === 'http:' || location.protocol === 'https:';
-  // Só existe sala quando o jogo vem do servidor do computador (JOGAR ONLINE). Aberto de um site comum
-  // (GitHub Pages) ou sem internet, o jogo roda sozinho no aparelho: contra NPCs, sem QR code.
+  // A sala fica:
+  // - no servidor do computador, quando o jogo vem dele (JOGAR ONLINE / JOGAR COM AMIGOS LONGE);
+  // - na central da Cloudflare (nuvem/worker.js), quando o jogo abre do site fixo (GitHub Pages).
+  //   Assim dá para jogar com amigos sem computador ligado.
+  //   Para testar de outro endereço: ?nuvem=1 (central de verdade) ou ?nuvem=ws://127.0.0.1:8787 (central de teste).
+  // Sem internet, o jogo roda sozinho no aparelho: contra NPCs, sem QR code.
+  const pNuvem = new URLSearchParams(location.search).get('nuvem') || '';
+  const NUVEM = /^wss?:\/\//.test(pNuvem) ? pNuvem : 'wss://kabum-arena.kabumjogo.workers.dev';
+  const naNuvem = web && (/\.github\.io$/i.test(location.hostname) || !!pNuvem);
+  const pasta = location.origin + location.pathname.replace(/[^/]*$/, ''); // endereço da pasta do jogo
+  const teste = pNuvem ? '&nuvem=' + encodeURIComponent(pNuvem) : '';
   let server = false;
   let ws = null, code = null, info = null, status = web ? 'connecting' : 'off', joinUrl = '', qr = null, lastTick = 0;
   const phones = {};  // chave do celular -> { key, id, name, bits, alt, connected, lost, sent, sentT }
@@ -88,6 +97,7 @@ const Online = (() => {
 
   function start() {
     if (!web) return;
+    if (naNuvem) { server = true; connect(); return; }
     let timer = 0;
     const readInfo = () => fetch('/info', { cache: 'no-store' }).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(j => {
       if (!j || !j.port) throw 0;
@@ -99,7 +109,8 @@ const Online = (() => {
   function connect() {
     status = 'connecting';
     const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-    try { ws = new WebSocket(proto + location.host + '/ws?host=1' + (code ? '&code=' + code : '')); } catch (e) { status = 'off'; return; }
+    const base = naNuvem ? NUVEM : proto + location.host;
+    try { ws = new WebSocket(base + '/ws?host=1' + (code ? '&code=' + code : '')); } catch (e) { status = 'off'; return; }
     ws.onmessage = e => {
       let m; try { m = JSON.parse(e.data); } catch (_) { return; }
       if (m.t === 'room') { code = m.code; status = 'on'; buildUrl(); }
@@ -128,6 +139,7 @@ const Online = (() => {
   }
   function buildUrl() {
     if (!code) return;
+    if (naNuvem) { joinUrl = pasta + 'c/?s=' + code + teste; qr = QR.make(joinUrl); return; } // link fixo do site
     const ip = info && info.ips && info.ips[0];
     const host = ip ? ip + ':' + info.port : location.host;
     // com o link da internet ligado, o QR leva para ele (funciona em casa e fora)
@@ -285,6 +297,7 @@ const Online = (() => {
   // abre a página do controle com o campo do código vazio, para digitar o código que aparece na outra tela
   function enterCode() {
     Audio2.sfx.select();
+    if (naNuvem) { location.href = pasta + 'c/?novo=1' + teste; return; }
     const base = info && info.public ? info.public : location.origin;
     location.href = base + '/c?novo=1';
   }

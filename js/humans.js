@@ -43,6 +43,12 @@ const HUMAN_COLORS = { joao: '#8fb3ff', bianca: '#e0466a', giovanna: '#c58aff', 
 for (const h of HUMANS) h.color = HUMAN_COLORS[h.id];
 // humanos aparecem primeiro na lista de personagens
 CHARACTERS.unshift(...HUMANS);
+// ordem na escolha de personagem (quem não está na lista vem depois, na ordem de antes)
+const CHAR_ORDER = ['glauber', 'bruno', 'regina', 'natasha', 'hingrid', 'bianca', 'joao', 'giovanna', 'camila', 'rhavi', 'beethoven', 'gustavo', 'hemelly'];
+CHARACTERS.sort((a, b) => {
+  const ia = CHAR_ORDER.indexOf(a.id), ib = CHAR_ORDER.indexOf(b.id);
+  return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+});
 
 function drawHuman(ctx, h, x, y, s, o = {}) {
   const dir = o.dir || 'down', t = o.t || 0, moving = o.moving;
