@@ -121,20 +121,23 @@
     body.vendo #bStart.on { transform: translateX(-50%) translateY(3px); }
   }
 
-  /* botões com "altura": borda escura embaixo, brilho em cima; afundam ao tocar */
-  #dpad .seta { width: 31%; height: 31%; border-radius: 22%; background: linear-gradient(180deg, #8a80f0 0%, #5a4fd0 45%, #4136a8 100%);
-    box-shadow: 0 7px 0 #221a6a, 0 10px 12px rgba(0,0,0,.35), inset 0 3px 0 rgba(255,255,255,.35), inset 0 -4px 0 rgba(0,0,0,.18); text-shadow: 0 2px 0 rgba(0,0,0,.45); transition: transform .05s, box-shadow .05s; }
-  #dpad .seta.on { background: linear-gradient(180deg, #fff08a, #ffc23a 50%, #f09a10); color: #3a1c00; text-shadow: none; transform: translateY(6px); box-shadow: 0 1px 0 #9a5a00, inset 0 3px 6px rgba(0,0,0,.25); }
-  #up { left: 34.5% !important; top: 0 !important; } #down { left: 34.5% !important; bottom: 0 !important; } #left { left: 0 !important; top: 34.5% !important; } #right { right: 0 !important; top: 34.5% !important; }
-  .bt { transition: transform .05s, box-shadow .05s, filter .05s; text-shadow: 0 2px 0 rgba(0,0,0,.4); }
-  .bt.on { transform: translateY(7px); filter: brightness(1.15); }
-  #bA { background: radial-gradient(circle at 35% 28%, #b4ffbe 0, #52e06a 30%, #1fae3c 70%, #168a2e 100%); box-shadow: 0 8px 0 #0c5a1e, 0 12px 14px rgba(0,0,0,.4), inset 0 4px 0 rgba(255,255,255,.4); }
-  #bB { background: radial-gradient(circle at 35% 28%, #ffc0c8 0, #ff6a80 32%, #d2263f 72%, #a8182e 100%); box-shadow: 0 7px 0 #6a0c1a, 0 10px 12px rgba(0,0,0,.4), inset 0 3px 0 rgba(255,255,255,.4); }
-  #bL { background: radial-gradient(circle at 35% 28%, #c8eeff 0, #6ac4ff 32%, #2a7fd0 72%, #1d62a8 100%); box-shadow: 0 7px 0 #0e3a6a, 0 10px 12px rgba(0,0,0,.4), inset 0 3px 0 rgba(255,255,255,.4); }
-  #bA.on, #bB.on, #bL.on { box-shadow: 0 1px 0 rgba(0,0,0,.5), inset 0 4px 8px rgba(0,0,0,.25); }
-  #bStart { background: linear-gradient(180deg, #6a62c8, #3b3480); box-shadow: 0 5px 0 #1c1650, inset 0 2px 0 rgba(255,255,255,.3); }
-  #bStart.on { transform: translateX(-50%) translateY(5px); box-shadow: inset 0 3px 6px rgba(0,0,0,.3); }
-  #dpad .c { left: 39%; top: 39%; width: 22%; height: 22%; border-radius: 50%; box-shadow: inset 0 2px 4px rgba(0,0,0,.5); }
+  /* direcional em cruz numa peça só (grafite fosco) + botões de vidro escuro com anel colorido */
+  #dpad { background: none !important; filter: drop-shadow(0 5px 0 rgba(0,0,0,.4)) drop-shadow(0 8px 10px rgba(0,0,0,.25)); }
+  #dpad .seta, #dpad .c { width: 34% !important; height: 34% !important; background: linear-gradient(180deg, #4a4e68, #2b2e44); border-radius: 0; box-shadow: inset 0 2px 0 rgba(255,255,255,.14); }
+  #dpad .seta { color: rgba(255,255,255,.55); transition: background .06s, transform .06s; }
+  #dpad .seta.on { background: linear-gradient(180deg, #ffd65a, #f2a019); color: #4a2400; box-shadow: inset 0 3px 8px rgba(0,0,0,.35); transform: none; }
+  #up { left: 33% !important; top: 0 !important; border-radius: 22% 22% 0 0 !important; } #down { left: 33% !important; bottom: 0 !important; top: auto !important; border-radius: 0 0 22% 22% !important; }
+  #left { left: 0 !important; top: 33% !important; border-radius: 22% 0 0 22% !important; } #right { right: 0 !important; left: auto !important; top: 33% !important; border-radius: 0 22% 22% 0 !important; }
+  #dpad .c { left: 33% !important; top: 33% !important; background: radial-gradient(circle, #23253a 0 34%, rgba(0,0,0,0) 37%), linear-gradient(180deg, #44486a, #2f3248); }
+  .bt { background: rgba(16,14,36,.55) !important; border-width: .6vmin; border-style: solid; box-shadow: 0 4px 10px rgba(0,0,0,.35) !important; transition: transform .07s, background .07s, box-shadow .07s; text-shadow: 0 2px 3px rgba(0,0,0,.5); }
+  .bt.on { transform: scale(.9); filter: none; }
+  #bA { border-color: #5df07a; box-shadow: 0 4px 10px rgba(0,0,0,.35), inset 0 0 16px rgba(93,240,122,.45) !important; }
+  #bB { border-color: #ff6a80; color: #ffd0d8; } #bL { border-color: #6ac4ff; color: #d4eeff; }
+  #bA.on { background: rgba(46,200,84,.9) !important; box-shadow: 0 0 22px rgba(93,240,122,.9) !important; }
+  #bB.on { background: rgba(220,50,80,.9) !important; color: #fff; box-shadow: 0 0 20px rgba(255,106,128,.9) !important; }
+  #bL.on { background: rgba(40,130,220,.9) !important; color: #fff; box-shadow: 0 0 20px rgba(106,196,255,.9) !important; }
+  #bStart { border-color: rgba(255,255,255,.6); border-width: .4vmin; }
+  #bStart.on { background: rgba(255,255,255,.85) !important; color: #1a1440; transform: translateX(-50%) scale(.92); }
 </style>
 </head>
 <body>
