@@ -429,7 +429,7 @@ function rulesUpdate() {
   const ids = rulesIds(), N = ids.length;
   if (!ids.includes(R.sel)) R.sel = ids[0];
   for (const d of Input.list()) {
-    if (!App.slots.some(s => s.device === d.id)) continue;
+    if (!App.slots.some(s => s.device === d.id) && d.id !== Toque.dev) continue; // toque e mouse sempre mexem nas regras
     const n = Input.nav(d.id), k = ids.indexOf(R.sel);
     if (n.up) { R.sel = ids[(k + N - 1) % N]; Audio2.sfx.move(); }
     if (n.down) { R.sel = ids[(k + 1) % N]; Audio2.sfx.move(); }
@@ -527,6 +527,20 @@ function ruleValues() {
     '', '', '', R.portals ? 'Ligados' : 'Desligados',
   ];
 }
+// botão quadrado com seta desenhada (diminuir ◀ / aumentar ▶): tem borda grossa embaixo e afunda ao ser tocado
+let arrowHit = null; // { i, k, t } última seta tocada, para a animação de afundar
+function arrowBtn(ctx, x, y, sz, dir, on, i) {
+  const down = arrowHit && arrowHit.i === i && arrowHit.k === dir && App.t - arrowHit.t < 0.14, d = Math.max(2, sz * 0.09), off = down ? d * 0.8 : 0, r = sz * 0.22;
+  ctx.fillStyle = on ? '#9a5a00' : '#1c1f3a'; roundRect(ctx, x, y + d, sz, sz - d, r); ctx.fill(); // lateral (a "altura" do botão)
+  const g = ctx.createLinearGradient(0, y + off, 0, y + off + sz - d);
+  if (on) { g.addColorStop(0, '#ffe680'); g.addColorStop(1, '#f2a019'); } else { g.addColorStop(0, '#5a5f86'); g.addColorStop(1, '#343852'); }
+  ctx.fillStyle = g; roundRect(ctx, x, y + off, sz, sz - d, r); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = Math.max(1, sz * 0.04); ctx.beginPath(); ctx.moveTo(x + r, y + off + sz * 0.05); ctx.lineTo(x + sz - r, y + off + sz * 0.05); ctx.stroke();
+  const cx = x + sz / 2, cy = y + off + (sz - d) / 2, a = sz * 0.2, sg = dir === 'left' ? -1 : 1;
+  ctx.fillStyle = on ? '#4a2400' : '#fff'; ctx.beginPath(); ctx.moveTo(cx + sg * a, cy); ctx.lineTo(cx - sg * a * 0.75, cy - a); ctx.lineTo(cx - sg * a * 0.75, cy + a); ctx.closePath();
+  ctx.lineJoin = 'round'; ctx.lineWidth = sz * 0.07; ctx.strokeStyle = ctx.fillStyle; ctx.fill(); ctx.stroke();
+  Toque.zone(x - 4, y - 4, sz + 8, sz + 8, () => { App.rules.sel = i; arrowHit = { i, k: dir, t: App.t }; Toque.press(dir); });
+}
 // celular: opções grandes para o dedo (2 colunas deitado), ◀ ▶ em cada linha, explicação e COMEÇAR embaixo
 function rulesDrawTouch(ctx, W, H) {
   const s = S(W, H), R = App.rules, t = App.t, vals = ruleValues(), more = rulesMore();
@@ -563,15 +577,11 @@ function rulesDrawTouch(ctx, W, H) {
     if (on) { ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 2.5; roundRect(ctx, x, y, cw, h, h * 0.3); ctx.stroke(); }
     UI.fit(ctx, lab(i), x + h * 0.35, y + h * 0.5 + lfs * 0.36, labW, lfs, '#fff', 'bold', 'left');
     const opens = i === 8 || i === 10, arrows = i !== 10;
-    const vx0 = x + cw * (land ? 0.49 : 0.44), vx1 = x + cw - h * 0.12, aw = land ? Math.min(h * 0.7, cw * 0.08) : h * 0.85;
+    const vx0 = x + cw * (land ? 0.49 : 0.44), vx1 = x + cw - h * 0.08, aw = land ? Math.min(h * 0.9, cw * 0.11) : h * 0.92;
     Toque.zone(x, y, cw, h, () => { R.sel = i; if (opens) Toque.press('confirm'); else if (R.sel === i) Audio2.sfx.move(); });
     if (arrows) {
-      for (const [ax, lbl, k] of [[vx0, '◀', 'left'], [vx1 - aw, '▶', 'right']]) {
-        ctx.fillStyle = on ? '#ffd23a' : 'rgba(120,130,220,0.45)'; roundRect(ctx, ax, y + h * 0.1, aw, h * 0.8, h * 0.25); ctx.fill();
-        UI.fit(ctx, lbl, ax + aw / 2, y + h * 0.66, aw, h * 0.45, on ? '#3a1600' : '#fff', '900', 'center');
-        Toque.zone(ax - 4, y, aw + 8, h, () => { R.sel = i; Toque.press(k); });
-      }
-      if (!opens) Toque.zone(vx0 + aw + 4, y, vx1 - vx0 - aw * 2 - 8, h, () => { R.sel = i; Toque.press('right'); });
+      arrowBtn(ctx, vx0, y + (h - aw) / 2, aw, 'left', on, i);
+      arrowBtn(ctx, vx1 - aw, y + (h - aw) / 2, aw, 'right', on, i);
     }
     const vl = arrows ? vx0 + aw : vx0, vr = arrows ? vx1 - aw : vx1;
     UI.fit(ctx, (i === 4 ? ['Espiral', 'Chuva', 'Desligada'][R.hurry] : vals[i]) + (opens ? '  ›' : ''), (vl + vr) / 2, y + h * 0.64, vr - vl - 8, h * 0.4, on ? '#ffd23a' : '#9fe8ff', 'bold', 'center');
@@ -594,16 +604,12 @@ function rulesDrawTouch(ctx, W, H) {
     const lh2 = s * 0.032, sh = Math.min(s * 0.075, ph * 0.17), boxTop = py + Math.min(ph * 0.13, s * 0.04) * 1.5;
     dy0 = boxTop - lh2 * 1.15; dh = py + ph - dy0;
     [0, 1].forEach(i => {
-      const y0 = dy0 + i * (lh2 + sh + s * 0.025), y = y0 + lh2 * 1.15, onR = R.sel === i, aw = sh * 0.62;
+      const y0 = dy0 + i * (lh2 + sh + s * 0.025), y = y0 + lh2 * 1.15, onR = R.sel === i, aw = sh * 0.88;
       UI.fit(ctx, i ? 'Formato' : 'Arena', dx, y0 + lh2 * 0.85, dw, lh2 * 0.85, onR ? '#ffd23a' : '#aab0d8', 'bold', 'left');
       ctx.fillStyle = onR ? 'rgba(255,210,58,0.18)' : 'rgba(255,255,255,0.08)'; roundRect(ctx, dx, y, dw, sh, sh * 0.35); ctx.fill();
       if (onR) { ctx.strokeStyle = 'rgba(255,210,58,0.8)'; ctx.lineWidth = 1.5; roundRect(ctx, dx, y, dw, sh, sh * 0.35); ctx.stroke(); }
-      for (const [ax, lbl, k] of [[dx + 3, '◀', 'left'], [dx + dw - aw - 3, '▶', 'right']]) {
-        ctx.fillStyle = onR ? 'rgba(255,210,58,0.9)' : 'rgba(120,130,220,0.4)'; roundRect(ctx, ax, y + sh * 0.12, aw, sh * 0.76, sh * 0.25); ctx.fill();
-        UI.fit(ctx, lbl, ax + aw / 2, y + sh * 0.64, aw, sh * 0.42, onR ? '#3a1600' : '#fff', '900', 'center');
-        Toque.zone(ax - 4, y - 4, aw + 8, sh + 8, () => { R.sel = i; Toque.press(k); });
-      }
-      Toque.zone(dx + aw + 4, y, dw - aw * 2 - 8, sh, () => { R.sel = i; Toque.press('right'); });
+      Toque.zone(dx, y, dw, sh, () => { R.sel = i; });
+      arrowBtn(ctx, dx + 2, y + sh * 0.06, aw, 'left', onR, i); arrowBtn(ctx, dx + dw - aw - 2, y + sh * 0.06, aw, 'right', onR, i);
       UI.fit(ctx, vals[i], dx + dw / 2, y + sh * 0.62, dw - aw * 2 - 10, sh * 0.38, onR ? '#ffd23a' : '#9fe8ff', 'bold', 'center');
     });
     const used = 2 * (lh2 + sh + s * 0.025) + s * 0.01;
@@ -674,10 +680,13 @@ function rulesDraw(ctx, W, H) {
     UI.fit(ctx, label, lx + rowH * 0.4, y + rowH * 0.58, lw * 0.44, rowH * 0.4, '#fff', 'bold', 'left');
     const vx = lx + lw - rowH * 0.4, zh = rowH * 0.88;
     // mouse: clicar no nome escolhe; na metade esquerda/direita do valor diminui/aumenta
-    Toque.zone(lx, y, lw * 0.5, zh, () => { R.sel = i; if (i === 8 || i === 10) Toque.press('confirm'); });
-    if (i === 10) Toque.zone(lx + lw * 0.5, y, lw * 0.5, zh, () => { R.sel = i; Toque.press('confirm'); });
-    else { Toque.zone(lx + lw * 0.5, y, lw * 0.25, zh, () => { R.sel = i; Toque.press('left'); }); Toque.zone(lx + lw * 0.75, y, lw * 0.25, zh, () => { R.sel = i; Toque.press('right'); }); }
-    UI.fit(ctx, on ? `◀  ${vals[i]}  ▶` : vals[i], vx, y + rowH * 0.58, lw * 0.5, rowH * 0.4, on ? '#ffd23a' : '#9fe8ff', 'bold', 'right');
+    Toque.zone(lx, y, lw, zh, () => { R.sel = i; if (i === 8 || i === 10) Toque.press('confirm'); });
+    if (i === 10) UI.fit(ctx, vals[i] + '  ›', vx, y + rowH * 0.58, lw * 0.5, rowH * 0.4, on ? '#ffd23a' : '#9fe8ff', 'bold', 'right');
+    else {
+      const sq = zh * 0.86, ax0 = lx + lw * 0.5, ax1 = lx + lw - rowH * 0.12 - sq, sy = y + (zh - sq) / 2;
+      arrowBtn(ctx, ax0, sy, sq, 'left', on, i); arrowBtn(ctx, ax1, sy, sq, 'right', on, i);
+      UI.fit(ctx, vals[i], (ax0 + sq + ax1) / 2, y + rowH * 0.58, ax1 - ax0 - sq - 10, rowH * 0.4, on ? '#ffd23a' : '#9fe8ff', 'bold', 'center');
+    }
   });
   // painel da direita: prévia da arena + explicação
   const px = wide ? W * 0.59 : W * 0.05, pw = wide ? W * 0.37 : W * 0.9, py = wide ? top : top + rowH * Math.max(10, ids.length) + 10;
