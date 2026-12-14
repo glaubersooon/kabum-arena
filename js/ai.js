@@ -89,14 +89,15 @@ const AI = (() => {
     let diff = best - gh.pos;
     if (diff > n / 2) diff -= n; if (diff < -n / 2) diff += n;
     const aligned = Math.abs(diff) < 0.3;
-    const chance = [0, 0.012, 0.05, 0.12][lv], reach = [0, 1, 1.5, 1.5][lv];
+    const chance = [0, 0.005, 0.03, 0.12][lv], reach = [0, 1, 1.2, 1.5][lv];
     return { ring: aligned ? 0 : Math.sign(diff), bomb: aligned && gh.cd <= 0 && bestD <= reach && Math.random() < chance };
   }
 
   // níveis: 1 fácil, 2 normal, 3 difícil
   const LV = {
-    1: { replan: 1.1, react: 0.45, noise: 6, hit: 1.5, chase: 0, bombChance: 0.45, itemLove: 6, mistake: 0.12 },
-    2: { replan: 0.6, react: 0.18, noise: 2, hit: 6, chase: 0.12, bombChance: 0.8, itemLove: 12, mistake: 0.03 },
+    // fácil: distraído (para às vezes), demora a fugir, não caça ninguém, erra a fuga e às vezes se encurrala
+    1: { replan: 1.5, react: 0.6, noise: 9, hit: 0, chase: 0, bombChance: 0.35, itemLove: 3, mistake: 0.2, idle: 0.35 },
+    2: { replan: 0.8, react: 0.28, noise: 3.5, hit: 3.5, chase: 0.06, bombChance: 0.65, itemLove: 9, mistake: 0.06, idle: 0.1 },
     3: { replan: 0.25, react: 0, noise: 0.8, hit: 16, chase: 0.3, bombChance: 1, itemLove: 14, mistake: 0 },
   };
 
@@ -119,6 +120,12 @@ const AI = (() => {
       a.seen = (a.seen || 0) + dt;
       if (a.seen >= C.react) { plan(g, p, a, cx, cy, speed, lv); a.seen = 0; }
     } else a.seen = 0;
+    // fácil/normal: de vez em quando fica parado um pouquinho, "distraído" (só quando está seguro)
+    if (C.idle && danger[cy][cx] === Infinity && !a.fleeing) {
+      a.idle = (a.idle || 0) - dt;
+      if (a.idle > 0) return out;
+      if (a.idle < -1.5 && Math.random() < dt * C.idle) { a.idle = 0.4 + Math.random() * 0.7; return out; }
+    }
     // só muda de ideia quando está no centro de um bloco (não dá meia-volta no meio do caminho)
     const arrived = a.target && a.target[0] === cx && a.target[1] === cy;
     if (atCenter && (!a.target || arrived || a.cool <= 0)) {
@@ -127,7 +134,7 @@ const AI = (() => {
     }
     if (a.dropNow && atCenter) {
       a.dropNow = false;
-      if (Math.random() < C.bombChance && canEscape(g, p, cx, cy, speed)) { out.bomb = true; plan(g, p, a, cx, cy, speed, lv, true); }
+      if (Math.random() < C.bombChance && (canEscape(g, p, cx, cy, speed) || Math.random() < C.mistake * 0.3)) { out.bomb = true; plan(g, p, a, cx, cy, speed, lv, true); }
     }
     if (a.next) {
       const [nx, ny] = a.next;
@@ -157,11 +164,14 @@ const AI = (() => {
     if (danger[cy][cx] !== Infinity || justDropped) {
       // fugir para o bloco seguro mais próximo
       const r = bfs(g, p, cx, cy, danger, speed, true);
-      let best = null;
+      let best = null; const safe = [];
       for (const [x, y] of r.order) if (danger[y][x] === Infinity && !(justDropped && x === cx && y === cy)) {
         if (justDropped && inBlast(g, { x: cx, y: cy, fire: p.fire }, x, y)) continue;
-        best = [x, y]; break;
+        safe.push([x, y]); if (safe.length >= 4) break;
       }
+      // erro de quem é mais fraco: foge para um lugar seguro mais longe (e às vezes não dá tempo)
+      const Cl = LV[lv] || LV[2];
+      if (safe.length) best = Math.random() < Cl.mistake ? safe[Math.min(safe.length - 1, 1 + ((Math.random() * 3) | 0))] : safe[0];
       if (best) { a.fleeing = true; setTarget(a, r, cx, cy, best); return; }
     }
     const r = bfs(g, p, cx, cy, danger, speed, false);
