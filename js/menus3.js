@@ -1,18 +1,18 @@
 // ===== Telas extras das regras: Power-ups e Personagens da CPU =====
 
 // ---------- POWER-UPS ----------
-const ITEM_ORDER = ['bomb', 'fire', 'maxfire', 'speed', 'kick', 'shield', 'remote', 'pierce', 'line', 'glove', 'egg', 'skull'];
+const ITEM_ORDER = ['bomb', 'fire', 'maxfire', 'speed', 'kick', 'shield', 'remote', 'pierce', 'line', 'glove', 'bpass', 'egg', 'skull'];
 const ITEM_MAX = 12;
 const mkItems = (a) => { const o = {}; ITEM_ORDER.forEach((k, i) => o[k] = a[i]); return o; };
-//                                  bomb fire max spd kick shld rem prf lin luva ovo cav
+//                                  bomb fire max spd kick shld rem prf lin luva fant ovo cav
 const ITEM_PRESETS = [
-  ['Normal',            mkItems([5, 5, 1, 3, 2, 2, 1, 1, 1, 1, 3, 2])],
-  ['Poucos',            mkItems([3, 3, 0, 2, 1, 1, 0, 0, 0, 0, 1, 1])],
-  ['Muitos',            mkItems([8, 8, 2, 5, 3, 3, 2, 2, 2, 2, 5, 3])],
-  ['Sem especiais',     mkItems([5, 5, 1, 3, 2, 2, 0, 0, 0, 0, 0, 2])],
-  ['Festa das especiais', mkItems([3, 3, 1, 2, 2, 1, 3, 3, 3, 3, 4, 1])],
-  ['Caveiras!',         mkItems([4, 4, 1, 3, 2, 1, 0, 0, 0, 0, 1, 8])],
-  ['Nenhum',            mkItems([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])],
+  ['Normal',            mkItems([5, 5, 1, 3, 2, 2, 1, 1, 1, 1, 1, 3, 2])],
+  ['Poucos',            mkItems([3, 3, 0, 2, 1, 1, 0, 0, 0, 0, 0, 1, 1])],
+  ['Muitos',            mkItems([8, 8, 2, 5, 3, 3, 2, 2, 2, 2, 2, 5, 3])],
+  ['Sem especiais',     mkItems([5, 5, 1, 3, 2, 2, 0, 0, 0, 0, 0, 0, 2])],
+  ['Festa das especiais', mkItems([3, 3, 1, 2, 2, 1, 3, 3, 3, 3, 3, 4, 1])],
+  ['Caveiras!',         mkItems([4, 4, 1, 3, 2, 1, 0, 0, 0, 0, 0, 1, 8])],
+  ['Nenhum',            mkItems([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])],
 ];
 const itemsEqual = (a, b) => ITEM_ORDER.every(k => (a[k] | 0) === (b[k] | 0));
 const itemsTotal = c => ITEM_ORDER.reduce((s, k) => s + (c[k] | 0), 0);
@@ -26,6 +26,7 @@ function itemsSummary() {
   const R = App.rules;
   if (!R.itemCounts || typeof R.itemCounts !== 'object') R.itemCounts = Object.assign({}, ITEM_PRESETS[0][1]);
   if (R.itemCounts.egg === undefined) R.itemCounts.egg = 3; // ovos chegaram depois
+  if (R.itemCounts.bpass === undefined) R.itemCounts.bpass = (R.itemCounts.glove | 0) ? Math.min(R.itemCounts.glove | 0, 3) : 0; // Fantasma chegou depois
   for (const k of ITEM_ORDER) R.itemCounts[k] = Math.max(0, Math.min(ITEM_MAX, R.itemCounts[k] | 0));
   if (!Array.isArray(R.cpuChars)) R.cpuChars = [];
   while (R.cpuChars.length < App.slots.length) R.cpuChars.push(-1); // regras salvas com 4 vagas ganham a 5ª sorteada

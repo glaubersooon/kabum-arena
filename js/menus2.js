@@ -404,6 +404,7 @@ const HELP_ITEMS = [
   ['speed', 'Velocidade', 'anda mais rápido'], ['kick', 'Chute', 'empurre bombas andando contra elas'], ['shield', 'Escudo', 'aguenta uma explosão'],
   ['remote', 'Bomba Remota', 'explode quando você aperta L/R'], ['pierce', 'Perfurante', 'a explosão atravessa os blocos'],
   ['line', 'Fileira', 'parado em cima da sua bomba, aperte A:\nas outras bombas saem em fila à frente'], ['glove', 'Luva', 'aperte L/R para arremessar bombas'],
+  ['bpass', 'Fantasma', 'passa por cima das bombas'],
   ['egg', 'Ovo', 'bichinho de montar (L/R = habilidade);\nprotege você de 1 explosão'],
   ['skull', 'Caveira', 'maldição! passa ao encostar em alguém'],
 ];

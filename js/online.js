@@ -195,7 +195,7 @@ const Online = (() => {
       if (p.dash) o.da = [p.dash.dx, p.dash.dy];
       if (p.shield) o.sh = p.shield;
       if (p.curse) o.cu = p.curse;
-      if (p.kick) o.k = 1; if (p.line) o.l = 1; if (p.glove) o.gl = 1;
+      if (p.kick) o.k = 1; if (p.line) o.l = 1; if (p.glove) o.gl = 1; if (p.bpass) o.bp = 1;
       if (p.ghost) o.gh = [r2(p.ghost.pos), r2(p.ghost.cd), p.ghost.moving ? 1 : 0];
       return o;
     });

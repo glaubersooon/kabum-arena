@@ -1,6 +1,6 @@
 // ===== Motor do jogo =====
 const BASIC_ITEMS = ['bomb', 'bomb', 'bomb', 'fire', 'fire', 'fire', 'speed', 'speed', 'kick', 'maxfire', 'shield', 'skull'];
-const SPECIAL_ITEMS = ['remote', 'pierce', 'line', 'glove', 'egg'];
+const SPECIAL_ITEMS = ['remote', 'pierce', 'line', 'glove', 'bpass', 'egg'];
 // Bichinhos de montaria que nascem dos ovos (cada um com uma habilidade no botão L/R)
 const MOUNTS = {
   pulo:    { name: 'Saltita', animal: 'coelhinha', what: 'pula por cima de blocos e bombas', cd: 0.9, color: '#ff8ad8' },
@@ -87,7 +87,7 @@ class Game {
     const perk = p.ch.perk || {};
     Object.assign(p, {
       maxBombs: 1 + (perk.bombs || 0), fire: 2 + (perk.fire || 0), speedLv: Math.max(0, 1 + (perk.speed || 0)),
-      kick: !!perk.kick, shield: perk.shield ? 1 : 0, bombType: perk.remote ? 'remote' : 'normal', line: !!perk.line, glove: !!perk.glove,
+      kick: !!perk.kick, shield: perk.shield ? 1 : 0, bombType: perk.remote ? 'remote' : 'normal', line: !!perk.line, glove: !!perk.glove, bpass: !!perk.bpass,
       curse: null, curseT: 0, invuln: 0, mount: null, hop: null, dash: null,
     });
   }
@@ -105,7 +105,9 @@ class Game {
   walkable(x, y, p) {
     if (!this.inside(x, y) || this.map[y][x] !== 0) return false;
     const b = this.bombAt(x, y);
-    if (b && !(p && b.passers.has(p))) return false;
+    // bomba é parede: só quem tem o power-up Fantasma passa por cima; quem acabou de soltar a bomba
+    // (ou estava em cima dela) só pode SAIR dela, nunca voltar nem atravessar de um lado para o outro
+    if (b && !(p && (p.bpass || (b.passers.has(p) && Math.round(p.x) === x && Math.round(p.y) === y)))) return false;
     return true;
   }
 
@@ -288,6 +290,7 @@ class Game {
       case 'pierce': p.bombType = 'pierce'; break;
       case 'line': p.line = true; break;
       case 'glove': p.glove = true; break;
+      case 'bpass': p.bpass = true; break;
       case 'shield': p.shield = 1; Audio2.sfx.shield(); break;
       case "egg": this.hatch(p, tx === undefined ? null : this.eggKind(tx, ty)); return;
       case 'skull': p.curse = CURSES[(Math.random() * CURSES.length) | 0]; p.curseT = 10; Audio2.sfx.curse(); Audio2.voice(p.ch, 'ugh', true); this.burst(p.x, p.y, '#b04bff', 14); return;
@@ -550,6 +553,7 @@ class Game {
     if (p.kick && !perk.kick) out.push('kick');
     if (p.glove && !perk.glove) out.push('glove');
     if (p.line && !perk.line) out.push('line');
+    if (p.bpass && !perk.bpass) out.push('bpass');
     if (p.bombType === 'pierce') out.push('pierce');
     else if (p.bombType === 'remote' && !perk.remote) out.push('remote');
     if (p.curse) out.push('skull');

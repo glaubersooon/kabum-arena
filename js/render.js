@@ -295,20 +295,50 @@ const Render = (() => {
   }
 
   function drawPortal(ctx, o, t, ts) {
-    const x = sx(o.x), y = sy(o.y), c1 = o.k ? '#ff6ad5' : '#5ae0ff', c2 = o.k ? '#8a1a7a' : '#14508a', r = ts * 0.47;
-    ctx.save(); ctx.translate(x, y + ts * 0.04); ctx.scale(1, 0.72);
-    // poço escuro + anel
-    const g = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r);
-    g.addColorStop(0, '#05030f'); g.addColorStop(0.6, c2); g.addColorStop(1, c1);
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-    ctx.lineWidth = ts * 0.06; ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.55 + Math.sin(t * 5) * 0.25; ctx.beginPath(); ctx.arc(0, 0, r * 0.98, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
-    // espiral girando
-    ctx.rotate(t * (o.k ? -3 : 3)); ctx.strokeStyle = c1; ctx.lineWidth = ts * 0.045; ctx.lineCap = 'round';
-    for (let a = 0; a < 3; a++) { ctx.rotate(Math.PI * 2 / 3); ctx.beginPath(); ctx.arc(r * 0.3, 0, r * 0.38, Math.PI * 0.9, Math.PI * 1.9); ctx.stroke(); }
-    ctx.restore();
-    if (!LITE) { // brilho subindo
+    const x = sx(o.x), y = sy(o.y) + ts * 0.04, c1 = o.k ? '#ff6ad5' : '#5ae0ff', c2 = o.k ? '#7a1670' : '#0f4a8a', c3 = o.k ? '#ffd0f4' : '#d0fbff', r = ts * 0.46, sy2 = 0.62;
+    const spin = t * (o.k ? -2.4 : 2.4), pulse = 0.5 + 0.5 * Math.sin(t * 4 + o.x);
+    if (!LITE) { // luz no chão em volta
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 3; i++) { const k = (t * 0.8 + i / 3) % 1; ctx.globalAlpha = (1 - k) * 0.7; ctx.fillStyle = c1; ctx.beginPath(); ctx.arc(x + Math.sin(t * 3 + i * 2) * r * 0.5, y - k * ts * 0.7, ts * 0.04, 0, Math.PI * 2); ctx.fill(); }
+      const gl = ctx.createRadialGradient(x, y, r * 0.5, x, y, r * 1.7);
+      gl.addColorStop(0, c1 + '66'); gl.addColorStop(1, c1 + '00');
+      ctx.fillStyle = gl; ctx.beginPath(); ctx.ellipse(x, y, r * 1.7, r * 1.7 * sy2, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+    ctx.save(); ctx.translate(x, y); ctx.scale(1, sy2);
+    // aro de pedra com runas acesas girando devagar
+    const rg = ctx.createLinearGradient(0, -r, 0, r); rg.addColorStop(0, '#8a90b0'); rg.addColorStop(1, '#2a2d44');
+    ctx.fillStyle = '#120e22'; ctx.beginPath(); ctx.arc(0, ts * 0.06, r * 1.04, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 8; i++) {
+      const a = spin * 0.25 + i * Math.PI / 4;
+      ctx.fillStyle = i % 2 ? c1 : c3; ctx.globalAlpha = 0.55 + 0.45 * Math.sin(t * 3 + i);
+      ctx.beginPath(); ctx.arc(Math.cos(a) * r * 0.88, Math.sin(a) * r * 0.88, r * 0.065, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // poço: fundo escuro e redemoinho de braços luminosos
+    const ri = r * 0.76, vg = ctx.createRadialGradient(0, 0, 0, 0, 0, ri);
+    vg.addColorStop(0, '#020108'); vg.addColorStop(0.55, c2); vg.addColorStop(1, c1);
+    ctx.fillStyle = vg; ctx.beginPath(); ctx.arc(0, 0, ri, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.arc(0, 0, ri, 0, Math.PI * 2); ctx.clip(); ctx.rotate(spin);
+    for (let a = 0; a < 4; a++) {
+      ctx.rotate(Math.PI / 2); ctx.fillStyle = a % 2 ? c1 + 'aa' : c3 + '88';
+      ctx.beginPath(); ctx.moveTo(0, 0);
+      for (let i = 0; i <= 12; i++) { const k = i / 12, ang = k * 2.6, rr = k * ri * 1.05; ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr); }
+      for (let i = 12; i >= 0; i--) { const k = i / 12, ang = k * 2.6 + 0.5 * k, rr = k * ri * 0.92; ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr); }
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    // borda acesa e miolo brilhando
+    ctx.strokeStyle = c3; ctx.lineWidth = ts * 0.035; ctx.globalAlpha = 0.6 + pulse * 0.4; ctx.beginPath(); ctx.arc(0, 0, ri, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+    const cg = ctx.createRadialGradient(0, 0, 0, 0, 0, ri * 0.45);
+    cg.addColorStop(0, '#ffffff'); cg.addColorStop(0.4, c3 + 'aa'); cg.addColorStop(1, c3 + '00');
+    ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(0, 0, ri * (0.35 + pulse * 0.1), 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    if (!LITE) { // coluna de luz suave e faíscas subindo
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const bh = ts * 1.05, bg = ctx.createLinearGradient(0, y, 0, y - bh);
+      bg.addColorStop(0, c1 + '55'); bg.addColorStop(1, c1 + '00');
+      ctx.fillStyle = bg; ctx.beginPath(); ctx.ellipse(x, y, ri * 0.85, ri * 0.85 * sy2, 0, 0, Math.PI); ctx.lineTo(x - ri * 0.55, y - bh); ctx.lineTo(x + ri * 0.55, y - bh); ctx.closePath(); ctx.fill();
+      for (let i = 0; i < 5; i++) { const k = (t * 0.7 + i / 5) % 1; ctx.globalAlpha = (1 - k) * 0.9; ctx.fillStyle = i % 2 ? c3 : c1; ctx.beginPath(); ctx.arc(x + Math.sin(t * 2.5 + i * 2.3) * ri * 0.6, y - k * ts * 0.95, ts * (0.035 - k * 0.02), 0, Math.PI * 2); ctx.fill(); }
       ctx.restore();
     }
   }
@@ -344,11 +374,15 @@ const Render = (() => {
     ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = r * 0.12;
     ctx.beginPath(); ctx.arc(0, cy, r * 0.84, 0.15, 1.45); ctx.stroke();
     ctx.save(); ctx.beginPath(); ctx.arc(0, cy, r, 0, Math.PI * 2); ctx.clip();
-    ctx.fillStyle = b.owner.color; ctx.globalAlpha = 0.9; ctx.fillRect(-r, cy + r * 0.42, r * 2, r * 0.2);
-    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(-r, cy + r * 0.42, r * 2, r * 0.06);
-    ctx.globalAlpha = 1;
     if (!remote && urgency > 0.6) { ctx.fillStyle = `rgba(255,40,30,${(urgency - 0.6) * 1.2 * (0.6 + 0.4 * beat)})`; ctx.fillRect(-r, cy - r, r * 2, r * 2); }
     ctx.restore();
+    // inicial de quem soltou a bomba, na cor do jogador nesta rodada
+    const ini = ((b.owner.ch && b.owner.ch.name) || '?').charAt(0).toUpperCase(), fsz = Math.round(r * 0.95);
+    ctx.font = `900 ${fsz}px "Segoe UI", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, r * 0.26); ctx.strokeStyle = OL; ctx.strokeText(ini, r * 0.04, cy + r * 0.2);
+    ctx.fillStyle = b.owner.color; ctx.fillText(ini, r * 0.04, cy + r * 0.2);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.save(); ctx.beginPath(); ctx.rect(-r, cy + r * 0.2 - fsz * 0.5, r * 2, fsz * 0.32); ctx.clip(); ctx.fillText(ini, r * 0.04, cy + r * 0.2); ctx.restore();
+    ctx.textBaseline = 'alphabetic';
     // tampa metálica
     const cg = ctx.createLinearGradient(-r * 0.3, 0, r * 0.3, 0);
     cg.addColorStop(0, '#6a6e80'); cg.addColorStop(0.4, '#e4e8f4'); cg.addColorStop(1, '#4a4e60');
@@ -385,7 +419,7 @@ const Render = (() => {
   // Cada camada é desenhada em todos os blocos antes da próxima (sem emendas entre blocos);
   // as pontas do raio afinam em forma de labareda.
   const FLAME_LAYERS = [
-    [1.0, 'rgba(225,35,10,0.8)'], [0.8, 'rgba(255,115,20,0.92)'], [0.58, 'rgba(255,195,45,0.95)'], [0.32, 'rgba(255,250,220,0.97)'],
+    [1.0, 'rgba(200,20,10,0.85)'], [0.84, 'rgba(255,85,15,0.95)'], [0.64, 'rgba(255,160,30,0.97)'], [0.44, 'rgba(255,225,80,0.98)'], [0.24, 'rgba(255,255,235,1)'],
   ];
   function drawFlames(ctx, g, ts, t) {
     const list = [];
@@ -413,7 +447,14 @@ const Render = (() => {
       for (let i = N; i >= 0; i--) { const u = -half + 2 * half * i / N; P(u, prof(u, 1)); }
       ctx.closePath(); ctx.fill();
     };
-    for (const [k, col] of FLAME_LAYERS) {
+    if (!LITE) { // fumaça escura subindo quando o fogo está apagando
+      for (const q of list) if (q.fade < 0.75) {
+        const seed = q.gx * 3.1 + q.gy * 5.7, a = (0.75 - q.fade) * 0.5;
+        for (let i = 0; i < 2; i++) { const ph = (1 - q.fade) * 0.9 + i * 0.25; ctx.fillStyle = `rgba(40,30,40,${a * (1 - i * 0.4)})`; ctx.beginPath(); ctx.arc(q.x + Math.sin(seed + i * 2) * ts * 0.15, q.y - ph * ts * 0.45, ts * (0.2 + ph * 0.18), 0, Math.PI * 2); ctx.fill(); }
+      }
+    }
+    const layers = LITE ? FLAME_LAYERS.filter((_, i) => i !== 2) : FLAME_LAYERS;
+    for (const [k, col] of layers) {
       ctx.fillStyle = col;
       for (const q of list) {
         const { f, gx, gy } = q, hw = q.hw0 * k;
@@ -440,9 +481,11 @@ const Render = (() => {
         }
       }
     }
-    // brilho e faíscas por cima (luz somada)
+    // brilho e faíscas por cima (luz somada); no primeiro instante, um clarão branco
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (const q of list) {
+      const flash = Math.max(0, (q.f.t / FLAME_TIME - 0.82) / 0.18);
+      if (flash > 0) { const fg = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, ts * 0.7); fg.addColorStop(0, `rgba(255,255,240,${0.8 * flash})`); fg.addColorStop(1, 'rgba(255,240,200,0)'); ctx.fillStyle = fg; ctx.fillRect(q.x - ts * 0.7, q.y - ts * 0.7, ts * 1.4, ts * 1.4); }
       const gl = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, ts * 0.85);
       gl.addColorStop(0, `rgba(255,160,50,${0.3 * q.fade})`); gl.addColorStop(1, 'rgba(255,80,0,0)');
       ctx.fillStyle = gl; ctx.fillRect(q.x - ts * 0.85, q.y - ts * 0.85, ts * 1.7, ts * 1.7);
@@ -601,7 +644,7 @@ const Render = (() => {
   const ITEM_STYLE = {
     bomb: ['#3a3a5a', '#7c7cff'], fire: ['#ff6a1f', '#ffd23a'], speed: ['#1fbf6a', '#9cff9c'], kick: ['#2f7bff', '#9fd0ff'],
     maxfire: ['#c4001f', '#ffb347'], shield: ['#0aa8b8', '#b5fbff'], skull: ['#5a1f8a', '#c98bff'],
-    egg: ["#e8cf9a", "#fff3d6"], remote: ['#1d3fa8', '#7aa8ff'], pierce: ['#b33a00', '#ffb070'], line: ['#6b2fa8', '#e0a0ff'], glove: ['#a8761d', '#ffe08a'],
+    egg: ["#e8cf9a", "#fff3d6"], remote: ['#1d3fa8', '#7aa8ff'], pierce: ['#b33a00', '#ffb070'], line: ['#6b2fa8', '#e0a0ff'], glove: ['#a8761d', '#ffe08a'], bpass: ['#1e7f86', '#a6fff4'],
   };
   // ---- Power-ups: pedra preciosa com brilho, chanfro e reflexo passando ----
   function drawItem(ctx, type, x, y, s, t, kind) {
@@ -667,7 +710,7 @@ const Render = (() => {
       ctx.fillStyle = '#fff6a0'; ctx.beginPath(); ctx.arc(bx + br * 0.52, by - br * 1.56, sp * 0.55, 0, Math.PI * 2); ctx.fill();
     };
     // nos desenhos com contorno a sombra de cada pedacinho escurecia o vizinho: o contorno já dá o destaque
-    if (['speed', 'kick', 'remote', 'line', 'glove'].includes(type)) ctx.shadowColor = 'transparent';
+    if (['speed', 'kick', 'remote', 'line', 'glove', 'bpass'].includes(type)) ctx.shadowColor = 'transparent';
     switch (type) {
       case 'bomb':
         bombIcon(x - k * 0.08, y + k * 0.15, k * 0.72);
@@ -765,6 +808,17 @@ const Render = (() => {
         }
         S('#ffd23a', () => { ctx.moveTo(x - k * 0.95, y + k * 0.48); ctx.lineTo(x + k * 0.42, y + k * 0.48); ctx.lineTo(x + k * 0.42, y + k * 0.34); ctx.lineTo(x + k * 0.98, y + k * 0.62); ctx.lineTo(x + k * 0.42, y + k * 0.9); ctx.lineTo(x + k * 0.42, y + k * 0.76); ctx.lineTo(x - k * 0.95, y + k * 0.76); ctx.closePath(); });
         ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(x - k * 0.88, y + k * 0.52, k * 1.25, k * 0.07);
+        break;
+      }
+      case 'bpass': { // fantasminha atravessando uma bomba meio transparente
+        ctx.save(); ctx.globalAlpha = 0.5; bombO(x + k * 0.32, y + k * 0.12, k * 0.5, true); ctx.restore();
+        const gx = x - k * 0.22 + Math.sin(t * 3) * k * 0.08, gy = y - k * 0.05, gr = k * 0.5;
+        S('rgba(255,255,255,0.95)', () => { ctx.arc(gx, gy - gr * 0.1, gr, Math.PI, 0); ctx.lineTo(gx + gr, gy + gr * 0.8);
+          for (let i = 0; i < 3; i++) ctx.quadraticCurveTo(gx + gr - (i + 0.5) * gr * 0.667, gy + gr * (i % 2 ? 1.1 : 0.5), gx + gr - (i + 1) * gr * 0.667, gy + gr * 0.8);
+          ctx.closePath(); });
+        ctx.fillStyle = '#1b2a40'; ctx.beginPath(); ctx.ellipse(gx - gr * 0.32, gy - gr * 0.12, gr * 0.13, gr * 0.2, 0, 0, Math.PI * 2); ctx.ellipse(gx + gr * 0.22, gy - gr * 0.12, gr * 0.13, gr * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = lw; // risquinhos de movimento
+        for (const o of [-0.35, 0, 0.35]) { ctx.beginPath(); ctx.moveTo(gx - gr * 1.25, gy + o * gr); ctx.lineTo(gx - gr * 1.6, gy + o * gr); ctx.stroke(); }
         break;
       }
       case 'glove': { // luvona branca de desenho arremessando uma bomba em arco
@@ -981,7 +1035,7 @@ const Render = (() => {
       // ícones de status desenhados (cabem sempre)
       const icons = [['bomb', p.maxBombs], ['fire', p.fire], ['speed', p.speedLv]];
       if (p.bombType !== 'normal') icons.push([p.bombType, '']);
-      for (const k of ['kick', 'line', 'glove', 'shield']) if (p[k]) icons.push([k, '']);
+      for (const k of ['kick', 'line', 'glove', 'bpass', 'shield']) if (p[k]) icons.push([k, '']);
       // mede a largura real (ícone + número) e encolhe tudo se não couber
       const widthFor = sz => { ctx.font = `bold ${Math.round(sz * 0.8)}px Segoe UI`; return icons.reduce((s, [, v]) => s + sz * 1.1 + (v !== '' ? ctx.measureText(String(v)).width + sz * 0.35 : 0), 0); };
       let isz = ch * 0.27;

@@ -20,7 +20,7 @@ const Instalar = (() => {
   // com a versão nova (sem precisar instalar de novo).
   // Jeito principal: o número da versão que está rodando (VERSAO) é comparado com o arquivo versao.txt
   // do site, sempre lido direto da internet. Os dois mudam juntos a cada envio ao GitHub.
-  const VERSAO = '2026-12-13f';
+  const VERSAO = '2026-12-13g';
   let nova = false, atualizando = false, conferidoT = -1e9;
   function conferirVersao() {
     fetch('versao.txt?t=' + Date.now(), { cache: 'no-store' })

@@ -52,7 +52,7 @@ const Espelho = (() => {
         moving: !!q.mv, alive: !q.dead, deathT: q.dead ? lerp(o.dt || 0, q.dt || 0, k) : 0,
         invuln: q.iv || 0, stunT: q.st || 0, hopH: lerp(o.hh || 0, q.hh || 0, k), squash: q.sq || 0,
         mount: q.mt ? { kind: q.mt, born: q.mb0 } : null, offT: q.of, dash: q.da ? { dx: q.da[0], dy: q.da[1] } : null,
-        shield: q.sh || 0, curse: q.cu || null, kick: !!q.k, line: !!q.l, glove: !!q.gl,
+        shield: q.sh || 0, curse: q.cu || null, kick: !!q.k, line: !!q.l, glove: !!q.gl, bpass: !!q.bp,
         maxBombs: q.mb, fire: q.fi, speedLv: q.sp, bombType: q.bt, ghost: null,
       };
       if (q.gh) {

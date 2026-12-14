@@ -694,12 +694,7 @@ const Scenery = (() => {
         c.strokeStyle = col; c.lineWidth = w; c.beginPath(); pts.forEach(([a, b], i) => i ? c.lineTo(a, b) : c.moveTo(a, b)); c.stroke();
       }
     } else if (A.id === 'neon') {
-      c.strokeStyle = 'rgba(33,212,253,0.28)'; c.lineWidth = 1.5; c.strokeRect(X, Y, ts, ts);
-      if (k < 0.12) { // trilhas de circuito
-        c.strokeStyle = k < 0.11 ? 'rgba(255,79,216,0.8)' : 'rgba(33,212,253,0.8)'; c.lineWidth = 1.5;
-        c.beginPath(); c.moveTo(X + ts * 0.2, Y + ts * 0.3); c.lineTo(X + ts * 0.5, Y + ts * 0.3); c.lineTo(X + ts * 0.7, Y + ts * 0.5); c.lineTo(X + ts * 0.7, Y + ts * 0.8); c.stroke();
-        c.fillStyle = c.strokeStyle; blob(c, X + ts * 0.2, Y + ts * 0.3, ts * 0.04); blob(c, X + ts * 0.7, Y + ts * 0.8, ts * 0.04);
-      }
+      c.strokeStyle = 'rgba(33,212,253,0.12)'; c.lineWidth = 1; c.strokeRect(X + 0.5, Y + 0.5, ts - 1, ts - 1); // grade bem discreta (arena mais limpa)
     }
   }
   // part: 'base' = só o chão; 'glow' = só o brilho pulsando; 'still' = só o brilho, parado; nada = tudo
@@ -713,7 +708,7 @@ const Scenery = (() => {
       ctx.drawImage(glow, L.ox, L.oy, w, h);
       if (A.id === 'neon' && part !== 'still') { // faixa de luz varrendo o chão
         const sy = L.oy + ((t * 0.25) % 1) * h, gr = ctx.createLinearGradient(0, sy - ts, 0, sy + ts);
-        gr.addColorStop(0, 'rgba(255,79,216,0)'); gr.addColorStop(0.5, 'rgba(255,79,216,0.12)'); gr.addColorStop(1, 'rgba(255,79,216,0)');
+        gr.addColorStop(0, 'rgba(255,79,216,0)'); gr.addColorStop(0.5, 'rgba(255,79,216,0.05)'); gr.addColorStop(1, 'rgba(255,79,216,0)');
         ctx.globalAlpha = 1; ctx.fillStyle = gr; ctx.fillRect(L.ox, sy - ts, w, ts * 2);
       }
       ctx.restore();
@@ -804,9 +799,9 @@ const Scenery = (() => {
       c.fillStyle = sp; c.fillRect(tx, ty, tw * 0.6, th * 0.6);
     }
     if (pillar && A.id === 'neon') { // moldura de neon do pilar
-      c.shadowColor = A.wallEdge; c.shadowBlur = ts * 0.25; c.strokeStyle = A.wallEdge; c.lineWidth = Math.max(2, ts * 0.05);
+      c.shadowColor = A.wallEdge; c.shadowBlur = ts * 0.1; c.strokeStyle = A.wallEdge; c.globalAlpha = 0.75; c.lineWidth = Math.max(1.5, ts * 0.035);
       roundRect(c, tx + ts * 0.06, ty + ts * 0.06, tw - ts * 0.12, th - ts * 0.12, ts * 0.09); c.stroke(); c.shadowBlur = 0;
-      c.strokeStyle = 'rgba(255,220,250,0.9)'; c.lineWidth = 1; roundRect(c, tx + ts * 0.06, ty + ts * 0.06, tw - ts * 0.12, th - ts * 0.12, ts * 0.09); c.stroke();
+      c.globalAlpha = 1;
     }
     // ---- contorno escuro (só nas bordas de fora) ----
     c.strokeStyle = 'rgba(10,6,20,0.45)'; c.lineWidth = Math.max(1, ts * 0.025);
@@ -1081,10 +1076,8 @@ const Scenery = (() => {
     } else if (A.id === 'neon') {
       // caixa holográfica
       c.fillStyle = 'rgba(5,10,40,0.55)'; roundRect(c, tx + ts * 0.08, ty + ts * 0.08, tw - ts * 0.16, th - ts * 0.16, ts * 0.06); c.fill();
-      c.strokeStyle = 'rgba(181,245,255,0.35)'; c.lineWidth = 1;
-      for (let i = 1; i < 5; i++) { c.beginPath(); c.moveTo(tx + ts * 0.1, ty + th * i / 5); c.lineTo(tx + tw - ts * 0.1, ty + th * i / 5); c.stroke(); }
-      c.shadowColor = A.softA; c.shadowBlur = ts * 0.25; c.strokeStyle = A.softDeco; c.lineWidth = 2;
-      roundRect(c, tx + ts * 0.08, ty + ts * 0.08, tw - ts * 0.16, th - ts * 0.16, ts * 0.06); c.stroke(); c.shadowBlur = 0;
+      c.shadowColor = A.softA; c.shadowBlur = ts * 0.1; c.strokeStyle = A.softDeco; c.globalAlpha = 0.7; c.lineWidth = Math.max(1.5, ts * 0.04);
+      roundRect(c, tx + ts * 0.08, ty + ts * 0.08, tw - ts * 0.16, th - ts * 0.16, ts * 0.06); c.stroke(); c.shadowBlur = 0; c.globalAlpha = 1;
     }
     softFinish(c, ts, tx, ty, tw, th, ts * 0.12, front);
   }
@@ -1116,7 +1109,7 @@ const Scenery = (() => {
   }
 
   // part: 'base' = só o bloco; 'glow' = só o brilho; nada = os dois
-  const hasGlow = (A, kind) => kind === 'h' ? A.id === 'vulcao' : (A.id === 'vulcao' || A.id === 'neon' || A.id === 'castelo');
+  const hasGlow = (A, kind) => kind === 'h' ? A.id === 'vulcao' : (A.id === 'vulcao' || A.id === 'castelo'); // neon: caixas sem símbolo aceso (arena mais limpa)
   function hard(ctx, A, X, Y, ts, x, y, t, part) {
     const v = Math.floor(rnd(x * 7 + y * 13) * 4), m = -1; // borda com o mesmo bloco dos pilares (aparência de antes)
     if (part !== 'glow') ctx.drawImage(sprite(`h:${A.id}:${ts}:${v}:${m}:${dpr}`, ts, ts * 1.35, c => hardSprite(c, A, ts, v, m)), X, Y - ts * OY, ts, ts * 1.35);
