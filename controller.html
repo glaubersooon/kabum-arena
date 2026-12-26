@@ -210,7 +210,9 @@
 </script>
 <script>
 (() => {
-  const NUVEM = 'wss://kabum-arena.kabumjogo.workers.dev'; // central das salas (nuvem/worker.js)
+  // caminhos até a central das salas (nuvem/worker.js): se um não abrir, tenta o próximo (igual em js/online.js)
+  const NUVENS = ['wss://kabum-arena.kabumjogo.workers.dev'];
+  let via = 0, falhas = 0;
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const codigo = $('codigo'), nome = $('nome'), msg = $('msg');
@@ -228,32 +230,62 @@
   const BIT = { up: 1, down: 2, left: 4, right: 8, A: 16, B: 32, L: 64, START: 128 };
   let bits = 0, enviado = -1, alt = [0, 0];
 
+  // a conexão caiu (ou a TV piscou) depois de já ter entrado: fica tentando e volta sozinho para a mesma vaga
+  let jaEntrou = false, perdeu = 0;
+  function esperar() {
+    const agora = Date.now(), primeira = !perdeu;
+    if (primeira) perdeu = agora;
+    if (agora - perdeu > 600000) { saiu = true; jaEntrou = false; perdeu = 0; voltar('A TV fechou a sala.'); return; }
+    $('status').textContent = 'Voltando para a partida...';
+    if (agora - perdeu > 45000 && $('entrar').classList.contains('hide')) { // demorou: mostra a tela de entrada, mas continua tentando
+      $('controle').classList.add('hide'); $('entrar').classList.remove('hide');
+      msg.textContent = 'A TV ainda não voltou. Confira o código na TV; se ela voltar, você entra sozinho.';
+    }
+    clearTimeout(tentar); tentar = setTimeout(conectar, primeira ? 700 : 1500);
+  }
   function conectar() {
     clearTimeout(tentar);
+    const velho = ws; ws = null; if (velho) try { velho.close(); } catch (_) {}
     const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
     // no site fixo (GitHub Pages) a sala fica na central da Cloudflare; no computador, no próprio servidor
     // (para testar de outro endereço: ?nuvem=1 ou ?nuvem=ws://127.0.0.1:8787)
     const pNuvem = params.get('nuvem') || '', naNuvem = /\.github\.io$/i.test(location.hostname) || !!pNuvem;
-    const central = /^wss?:\/\//.test(pNuvem) ? pNuvem : NUVEM;
-    ws = new WebSocket((naNuvem ? central : proto + location.host) + '/ws?room=' + encodeURIComponent(sala));
-    ws.onopen = () => { ws.send(JSON.stringify({ hello: 1, k: chave, n: nome.value.trim() || 'Celular' })); };
-    ws.onmessage = e => {
-      let m; try { m = JSON.parse(e.data); } catch (_) { return; }
-      if (m.t === 'err') { saiu = true; voltar(m.msg); }
-      else if (m.t === 'v') { if (verTela) Espelho.receive(m); }
-      else if (m.t === 'img') { if (verTela) Espelho.picture(m); }
-      else if (m.t === 'ok') { ligado = true; mostrarControle(); enviar(true); pedirTela(); }
-      else if (m.t === 'you') atualizar(m);
-      else if (m.t === 'buzz' && navigator.vibrate) navigator.vibrate(m.ms || 60);
-      else if (m.t === 'bye') { saiu = true; voltar('A TV fechou a sala.'); }
-    };
-    ws.onclose = () => {
+    const centrais = /^wss?:\/\//.test(pNuvem) ? pNuvem.split(',') : NUVENS;
+    ws = new WebSocket((naNuvem ? centrais[via % centrais.length] : proto + location.host) + '/ws?room=' + encodeURIComponent(sala));
+    const eu = ws; let semResposta = 0, temPulso = false, fim = false, abriu = false;
+    const cair = () => {
+      if (fim) return; fim = true; clearInterval(pulso);
+      if (eu !== ws) return; // já existe uma conexão mais nova
       ligado = false;
       if (saiu) return;
-      $('status').textContent = 'Sem conexão... tentando de novo';
-      tentar = setTimeout(conectar, 1500);
+      if (!abriu) { via++; if (++falhas >= centrais.length && !jaEntrou) msg.textContent = 'Ainda tentando chegar à sala...'; if (falhas < centrais.length) { clearTimeout(tentar); tentar = setTimeout(conectar, 200); return; } }
+      esperar();
     };
+    // pulsação: 3 sinais sem resposta = conexão morta; abre outra
+    const pulso = setInterval(() => {
+      if (eu.readyState !== 1) return;
+      if (temPulso && semResposta >= 3) { try { eu.close(); } catch (_) {} cair(); return; }
+      semResposta++; eu.send('ping');
+    }, 3000);
+    setTimeout(() => { if (eu.readyState === 0) { try { eu.close(); } catch (_) {} cair(); } }, centrais.length > 1 ? 5000 : 60000); // presa ao abrir
+    ws.onopen = () => { abriu = true; falhas = 0; eu.send(JSON.stringify({ hello: 1, k: chave, n: nome.value.trim() || 'Celular' })); };
+    ws.onmessage = e => {
+      if (fim || eu !== ws) return;
+      semResposta = 0; if (e.data === 'pong') { temPulso = true; return; }
+      let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+      if (m.t === 'err') { if (jaEntrou) { try { eu.close(); } catch (_) {} cair(); } else { saiu = true; voltar(m.msg); } }
+      else if (m.t === 'v') { if (verTela) Espelho.receive(m); }
+      else if (m.t === 'img') { if (verTela) Espelho.picture(m); }
+      else if (m.t === 'ok') { ligado = true; jaEntrou = true; perdeu = 0; msg.textContent = ''; mostrarControle(); enviar(true); pedirTela(); }
+      else if (m.t === 'you') atualizar(m);
+      else if (m.t === 'buzz' && navigator.vibrate) navigator.vibrate(m.ms || 60);
+      else if (m.t === 'bye') { try { eu.close(); } catch (_) {} cair(); } // pode ser só a TV piscando: continua tentando
+    };
+    ws.onclose = cair;
   }
+  // voltou de outro app ou desbloqueou o celular: reconecta na hora
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && jaEntrou && !saiu && (!ws || ws.readyState > 1)) conectar(); });
+  window.addEventListener('online', () => { if (jaEntrou && !saiu && (!ws || ws.readyState > 1)) conectar(); });
   function voltar(texto) {
     $('controle').classList.add('hide'); $('entrar').classList.remove('hide');
     msg.textContent = texto || '';
@@ -274,7 +306,7 @@
     sala = codigo.value.trim().toUpperCase();
     if (!/^[A-Z]{4}$/.test(sala)) { msg.textContent = 'O código tem 4 letras (está na TV).'; return; }
     localStorage.setItem('kabum-sala', sala); localStorage.setItem('kabum-nome', nome.value.trim());
-    msg.textContent = 'Entrando...'; saiu = false;
+    msg.textContent = 'Entrando...'; saiu = false; jaEntrou = false; perdeu = 0;
     telaCheia();
     conectar();
   };
