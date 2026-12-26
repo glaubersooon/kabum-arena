@@ -86,7 +86,11 @@ const Online = (() => {
   //   Para testar de outro endereço: ?nuvem=1 (central de verdade) ou ?nuvem=ws://127.0.0.1:8787 (central de teste).
   // Sem internet, o jogo roda sozinho no aparelho: contra NPCs, sem QR code.
   const pNuvem = new URLSearchParams(location.search).get('nuvem') || '';
-  const NUVEM = /^wss?:\/\//.test(pNuvem) ? pNuvem : 'wss://kabum-arena.kabumjogo.workers.dev';
+  // Caminhos até a central: se um não abrir (tem operadora que não chega a todos os endereços), tenta o próximo.
+  // (teste: ?nuvem=ws://a,ws://b)
+  const NUVENS = /^wss?:\/\//.test(pNuvem) ? pNuvem.split(',') : ['wss://kabum-arena.kabumjogo.workers.dev'];
+  let via = 0;
+  try { via = Math.max(0, NUVENS.indexOf(localStorage.getItem('kabum-via'))); } catch (e) {}
   const naNuvem = web && (/\.github\.io$/i.test(location.hostname) || !!pNuvem);
   const pasta = location.origin + location.pathname.replace(/[^/]*$/, ''); // endereço da pasta do jogo
   const teste = pNuvem ? '&nuvem=' + encodeURIComponent(pNuvem) : '';
@@ -107,11 +111,15 @@ const Online = (() => {
     readInfo();
   }
   // ---- a sala não abriu? descobre o motivo (aparece na TV no lugar do QR) ----
+  // identidade desta TV: se a conexão piscar (ou a página recarregar), ela retoma a MESMA sala e os celulares voltam sozinhos
+  let tvKey = '', tvCode = '';
+  try { const v = JSON.parse(sessionStorage.getItem('kabum-tv') || 'null'); if (v && v.k) { tvKey = v.k; tvCode = v.c || ''; } } catch (e) {}
+  if (!tvKey) for (let i = 0; i < 20; i++) tvKey += 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 32)];
   let falhas = 0, motivo = '', testando = false, inicioT = performance.now();
   function diagnosticar(cod) {
     if (!naNuvem || testando) return;
     testando = true;
-    const http = NUVEM.replace(/^ws/, 'http') + '/?t=' + Date.now(), fim = m => { motivo = m; testando = false; };
+    const http = NUVENS[via].replace(/^ws/, 'http') + '/?t=' + Date.now(), fim = m => { motivo = m; testando = false; };
     if (navigator.onLine === false) { fim('SEM INTERNET'); return; }
     const alcanca = (u, o) => new Promise(ok => { const t = setTimeout(() => ok(false), 8000); fetch(u, o).then(() => { clearTimeout(t); ok(true); }, () => { clearTimeout(t); ok(false); }); });
     alcanca(http, { mode: 'no-cors', cache: 'no-store' }).then(central => {
@@ -122,15 +130,27 @@ const Online = (() => {
   function connect() {
     status = 'connecting';
     const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-    const base = naNuvem ? NUVEM : proto + location.host;
-    try { ws = new WebSocket(base + '/ws?host=1' + (code ? '&code=' + code : '')); } catch (e) { status = 'off'; return; }
-    // conexão presa (sem abrir nem dar erro): desiste depois de 10 s e tenta de novo
+    const base = naNuvem ? NUVENS[via] : proto + location.host;
+    try { ws = new WebSocket(base + '/ws?host=1&k=' + tvKey + (code || tvCode ? '&code=' + (code || tvCode) : '')); } catch (e) { status = 'off'; return; }
+    // conexão presa (sem abrir nem dar erro): com outro caminho disponível, troca em 5 s; com um só, espera bastante
+    // (o navegador passa sozinho para o outro endereço da central, mas pode levar 2 minutos) e vai avisando na tela
     const eu = ws; let abriu = false, encerrada = false;
-    const guarda = setTimeout(() => { if (!abriu) { try { eu.close(); } catch (e) {} caiu(0); } }, 10000);
+    const aviso = setTimeout(() => { if (!abriu && !encerrada) diagnosticar(0); }, 12000);
+    const guarda = setTimeout(() => { if (!abriu) { try { eu.close(); } catch (e) {} caiu(0); } }, naNuvem && NUVENS.length > 1 ? 5000 : 150000);
+    // pulsação: se a TV mandar 3 sinais sem nenhuma resposta, a conexão morreu calada; abre outra
+    let semResposta = 0, temPulso = false;
+    const pulso = setInterval(() => {
+      if (!abriu || eu.readyState !== 1) return;
+      if (temPulso && semResposta >= 3) { try { eu.close(); } catch (e) {} caiu(0); return; }
+      semResposta++; try { eu.send('ping'); } catch (e) {}
+    }, 4000);
     ws.onmessage = e => {
-      abriu = true; clearTimeout(guarda); falhas = 0; motivo = '';
+      if (encerrada) return;
+      if (!abriu && naNuvem) try { localStorage.setItem('kabum-via', NUVENS[via]); } catch (_) {}
+      abriu = true; clearTimeout(guarda); clearTimeout(aviso); falhas = 0; motivo = ''; semResposta = 0;
+      if (e.data === 'pong') { temPulso = true; return; }
       let m; try { m = JSON.parse(e.data); } catch (_) { return; }
-      if (m.t === 'room') { code = m.code; status = 'on'; buildUrl(); }
+      if (m.t === 'room') { code = m.code; status = 'on'; buildUrl(); try { sessionStorage.setItem('kabum-tv', JSON.stringify({ k: tvKey, c: code })); } catch (e) {} }
       else if (m.t === 'leave') {
         const k = byId[m.id]; delete byId[m.id];
         const p = k && phones[k];
@@ -153,11 +173,11 @@ const Online = (() => {
       }
     };
     function caiu(cod) {
-      if (encerrada) return; encerrada = true; clearTimeout(guarda);
+      if (encerrada) return; encerrada = true; clearTimeout(guarda); clearTimeout(aviso); clearInterval(pulso);
       status = 'connecting';
-      if (!abriu) { falhas++; if (falhas === 1 || falhas % 5 === 0) diagnosticar(cod); }
+      if (!abriu) { falhas++; if (falhas === NUVENS.length || falhas % 5 === 0) diagnosticar(cod); if (naNuvem) via = (via + 1) % NUVENS.length; }
       for (const k in phones) { phones[k].connected = false; phones[k].bits = 0; phones[k].lost = performance.now(); }
-      setTimeout(connect, Math.min(10000, 2000 + falhas * 500));
+      setTimeout(connect, abriu || falhas < NUVENS.length ? 400 : Math.min(10000, 2000 + falhas * 500));
     }
     ws.onclose = e => caiu(e && e.code || 0);
   }
@@ -332,6 +352,19 @@ const Online = (() => {
     location.href = base + '/c?novo=1';
   }
 
+  // na partida: jogador que caiu vê na TV o código para voltar
+  function drawCaidos(ctx, W, H) {
+    if (!code) return;
+    const now = performance.now(), nomes = [];
+    for (const sl of App.slots) { const p = sl.type === 'human' && phoneOf(sl.device); if (p && !p.connected && now - (p.lost || 0) > 1500) nomes.push(p.name); }
+    if (!nomes.length) return;
+    const s = Math.min(W, H), bw = Math.min(W * 0.9, s * 1.1), bh = s * 0.065, x = W / 2 - bw / 2, y = H - bh - s * 0.02;
+    ctx.save(); ctx.fillStyle = 'rgba(10,8,30,0.85)'; roundRect(ctx, x, y, bw, bh, bh / 2); ctx.fill();
+    ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 2; roundRect(ctx, x, y, bw, bh, bh / 2); ctx.stroke();
+    UI.fit(ctx, '📱 ' + nomes.join(' e ') + (nomes.length > 1 ? ' caíram' : ' caiu') + '. Para voltar: SALA ' + code, W / 2, y + bh * 0.68, bw * 0.93, bh * 0.5, '#ffd23a', 'bold', 'center');
+    ctx.restore();
+  }
+
   // TV sem sala ainda: diz o que está acontecendo no lugar do QR
   function drawAviso(ctx, x, y, w, h) {
     if (code || !server || performance.now() - inicioT < 1500) return;
@@ -341,7 +374,7 @@ const Online = (() => {
     ctx.strokeStyle = ruim ? '#ff8a6a' : '#21d4fd'; ctx.lineWidth = 2; roundRect(ctx, x, y, w, h, s * 0.8); ctx.stroke();
     const L = !ruim ? [['Abrindo a sala' + '.'.repeat(1 + Math.floor(performance.now() / 500) % 3), '#ffd23a', 1.1], ['o QR code aparece aqui', '#cfd3ff', 0.8]]
       : [['O QR não abriu nesta TV', '#ffd23a', 1.05],
-        [motivo === 'SEM INTERNET' ? 'A TV está sem internet.' : motivo[1] === '1' ? 'A internet da TV bloqueia a sala.' : 'A TV não abriu a conexão ao vivo.', '#fff', 0.8],
+        [motivo === 'SEM INTERNET' ? 'A TV está sem internet.' : motivo[1] === '1' ? 'A internet não chega à central das salas.' : 'A TV não abriu a conexão ao vivo.', '#fff', 0.8],
         [motivo === 'SEM INTERNET' ? 'Confira o Wi-Fi da TV.' : 'Teste a TV no Wi-Fi do celular.', '#fff', 0.8],
         ['Código do erro: ' + motivo, '#ff9f80', 0.85], ['tentando de novo...', '#9fe8ff', 0.7]];
     const gap = s * 1.45; let ly = y + h / 2 - (L.length - 1) * gap / 2 + s * 0.35;
@@ -390,7 +423,7 @@ const Online = (() => {
   }
 
   return {
-    start, devices, buzz, tick, drawJoin, drawAviso, share, shareLink,
+    start, devices, buzz, tick, drawJoin, drawAviso, drawCaidos, share, shareLink,
     get available() { return web && server; }, get code() { return code; }, get status() { return status; }, get url() { return joinUrl; },
     get count() { return Object.values(phones).filter(p => p.connected).length; },
   };

@@ -3,14 +3,15 @@
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
   let W = 0, H = 0;
-  // TV: processador fraco. Desenha numa tela menor (no máximo ~1280 de largura) e o navegador
-  // estica para a TV inteira. Se mesmo assim ficar lento, diminui mais um pouco sozinho.
-  const TV_RES = [1280, 1024, 854, 720];
-  let tvLevel = 0;
+  // TV: começa em Full HD (nítido). Se a partida ficar lenta, diminui a imagem um pouco por vez, sozinho,
+  // e guarda o que funcionou nesta TV. Se diminuir não deixar mais rápido, volta para a imagem melhor.
+  const TV_RES = [1920, 1600, 1280, 1024, 854], TV_KEY = 'kabum-tvres2';
+  let tvLevel = 0, tvFps = 0, tvFixo = false;
+  try { tvLevel = Math.max(0, Math.min(TV_RES.length - 1, parseInt(localStorage.getItem(TV_KEY), 10) || 0)); } catch (e) {}
   function resize() {
     W = window.innerWidth; H = window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 3); // celular: resolução cheia (personagens nítidos)
-    if (TV) dpr = Math.min(1, TV_RES[tvLevel] / Math.max(W, H * 16 / 9));
+    if (TV) dpr = Math.min(Math.max(1, dpr), TV_RES[tvLevel] / Math.max(W, H * 16 / 9));
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     // tela do tamanho exato da área visível (no navegador do celular a barra de endereço ocupa parte da altura)
     canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
@@ -22,11 +23,15 @@
   canvas.addEventListener('contextrestored', resize); // celular liberou a memória da tela: volta a escala certa
   let slowT = 0, slowN = 0;
   function watchSpeed(rawDt) {
-    if (!TV || tvLevel >= TV_RES.length - 1 || document.hidden || App.scene !== 'game') { slowT = 0; slowN = 0; return; }
-    slowT += rawDt; slowN++;
-    if (slowT < 5) return;
-    if (slowN / slowT < 32) { tvLevel++; resize(); } // partida rodando abaixo de ~32 quadros por segundo: alivia
-    slowT = 0; slowN = 0;
+    if (!TV || tvFixo || document.hidden || App.scene !== 'game') { slowT = -1; slowN = 0; return; } // (o 1º segundo não conta: a arena ainda está sendo montada)
+    slowT += rawDt; if (slowT < 0) return; slowN++;
+    const fps = slowN / Math.max(0.001, slowT);
+    if (slowT < (fps < 22 ? 2 : 4)) return;
+    slowT = -0.5; slowN = 0;
+    const guardar = () => { try { localStorage.setItem(TV_KEY, String(tvLevel)); } catch (e) {} };
+    if (tvFps && fps < tvFps * 1.1) { tvLevel--; tvFixo = true; tvFps = 0; resize(); guardar(); return; } // diminuir não ajudou: volta à imagem melhor
+    tvFps = 0;
+    if (fps < 32 && tvLevel < TV_RES.length - 1) { tvFps = fps; tvLevel++; resize(); guardar(); } // abaixo de ~32 quadros por segundo: alivia
   }
 
   // Tela cheia: F11 ou F
@@ -117,7 +122,7 @@
     title: [titleUpdate, titleDraw],
     select: [selectUpdate, selectDraw],
     rules: [rulesUpdate, rulesDraw],
-    game: [gameUpdate, (c, w, h) => { Render.draw(c, App.game, w, h); if (App.ffOn) drawFastBtn(c, w, h); }],
+    game: [gameUpdate, (c, w, h) => { Render.draw(c, App.game, w, h); if (App.ffOn) drawFastBtn(c, w, h); else if (typeof Online !== 'undefined') Online.drawCaidos(c, w, h); }],
     pause: [pauseUpdate, pauseDraw],
     champion: [championUpdate, championDraw],
     pads: [padsUpdate, padsDraw],
