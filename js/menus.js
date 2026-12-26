@@ -87,7 +87,7 @@ function titleDraw(ctx, W, H) {
       UI.fit(ctx, `Controle ${i + 1} ✓`, x + s * 0.06, cy + s * 0.031, cw - s * 0.07, s * 0.022, '#d8ffe0', 'bold', 'left');
     });
   } else if (TV) {
-    UI.fit(ctx, '📱 Celular: leia o QR code  •  🎮 Controle USB: ligue na TV e aperte um botão  •  Controle remoto: setas e OK', W / 2, cy + s * 0.03, W * 0.92, s * 0.026, '#ffcf7a', 'bold', 'center', '#120a24');
+    UI.fit(ctx, soCelular() ? '📱 Para jogar: leia o QR code com o celular  •  Controle remoto: setas e OK para os menus' : '🎮 Controle USB: ligue na TV e aperte um botão  •  Controle remoto: setas e OK', W / 2, cy + s * 0.03, W * 0.92, s * 0.026, '#ffcf7a', 'bold', 'center', '#120a24');
   } else {
     UI.fit(ctx, 'Ligue o controle e aperte qualquer botão  •  ou jogue com teclado e mouse (clique em JOGAR)', W / 2, cy + s * 0.03, W * 0.9, s * 0.024, '#ffcf7a', 'bold', 'center', '#120a24');
   }
@@ -103,6 +103,7 @@ function titleDraw(ctx, W, H) {
     } else if (Online.available && TV) {
       // TV: QR grande no espaço livre à direita dos botões
       Online.drawJoin(ctx, W * 0.7, H * 0.36, W * 0.25, Math.min(H * 0.39, floorY - csz * 1.2 - H * 0.36), false);
+      Online.drawAviso(ctx, W * 0.71, H * 0.38, W * 0.26, Math.min(H * 0.32, floorY - csz * 1.2 - H * 0.38));
     } else if (Online.available) {
       const pw = touch ? Math.min(s * 0.75, W * 0.3) : Math.min(s * 0.5, W * 0.3);
       Online.drawJoin(ctx, W - pw - s * 0.03, s * 0.03, pw, s * (touch ? 0.3 : 0.2), true, true);
@@ -143,6 +144,11 @@ function wideParts(r, s) {
 const touchOn = () => typeof Toque !== 'undefined' && Toque.active;
 
 // --------- SELEÇÃO DE PERSONAGENS ---------
+// TV com a sala aberta: só celular ocupa vaga. O controle remoto (que chega como teclado) e os
+// outros aparelhos ligados na TV só mexem nos menus. Sem sala (sem internet), o remoto volta a jogar.
+const soCelular = () => TV && typeof Online !== 'undefined' && !!Online.code;
+const ehCelular = id => typeof id === 'string' && id.startsWith('ph');
+const mexeMenu = id => App.slots.some(s => s.device === id) || (soCelular() && !ehCelular(id));
 function openSelect(firstDevice) {
   for (const s of App.slots) { if (s.type === 'human' && !Input.get(s.device)) { s.type = 'off'; s.device = null; } s.ready = false; }
   if (firstDevice && !App.slots.some(s => s.device === firstDevice)) join(firstDevice);
@@ -150,13 +156,21 @@ function openSelect(firstDevice) {
 }
 function join(dev) {
   const s = App.slots.find(s => s.type === 'off');
-  if (!s) return;
+  if (!s || (soCelular() && !ehCelular(dev))) return;
   s.type = 'human'; s.device = dev; s.ready = false; s.bump = 1; Audio2.sfx.select();
 }
 function selectUpdate(dt) {
   for (const sl of App.slots) sl.bump = Math.max(0, sl.bump - dt * 4);
+  // libera a vaga de celular que sumiu de vez (1 min fora) e, na TV, a do remoto se a sala abriu depois
+  for (const sl of App.slots) if (sl.type === 'human' && ((ehCelular(sl.device) && !Input.get(sl.device)) || (soCelular() && !ehCelular(sl.device)))) { sl.type = 'off'; sl.device = null; sl.ready = false; }
   for (const d of Input.list()) {
     const slot = App.slots.find(s => s.device === d.id);
+    if (!slot && soCelular() && !ehCelular(d.id)) { // controle remoto: OK continua quando todos estão prontos, voltar sai
+      if (Input.pressed(d.id, 'back')) { Audio2.sfx.back(); goto('title'); return; }
+      const hs = App.slots.filter(s => s.type === 'human');
+      if ((Input.pressed(d.id, 'confirm') || Input.pressed(d.id, 'start')) && hs.length && hs.every(s => s.ready)) { Audio2.sfx.select(); App.rules.sel = 0; if (cpuCount() > 0) openCpuPick(true); else goto('rules'); return; }
+      continue;
+    }
     if (!slot) {
       if (Input.pressed(d.id, 'confirm')) join(d.id);
       else if (Input.pressed(d.id, 'back') && !App.slots.some(s => s.type === 'human')) { Audio2.sfx.back(); goto('title'); }
@@ -242,10 +256,11 @@ function selectDraw(ctx, W, H) {
       ctx.fillStyle = 'rgba(8,10,30,0.55)'; ctx.fillRect(x, y + ch * 0.25, cw, ch * 0.35);
       ctx.save(); ctx.setLineDash([10, 8]); ctx.lineDashOffset = -t * 30; ctx.strokeStyle = col; ctx.globalAlpha = 0.35 + pulse * 0.3; ctx.lineWidth = 3; roundRect(ctx, x + 6, y + hh + 6, cw - 12, ch - hh - 12, 14); ctx.stroke(); ctx.restore();
       ctx.globalAlpha = pulse;
-      if (!touch) UI.btnIcon(ctx, 'A', x + cw / 2, y + ch * 0.36, s * 0.03);
+      if (soCelular()) drawPhoneIcon(ctx, x + cw / 2, y + ch * 0.35, s * 0.07, '#fff');
+      else if (!touch) UI.btnIcon(ctx, 'A', x + cw / 2, y + ch * 0.36, s * 0.03);
       ctx.globalAlpha = 1;
-      UI.fit(ctx, touch ? (mine ? 'VAGA LIVRE' : 'TOQUE PARA ENTRAR') : 'APERTE PARA ENTRAR', x + cw / 2, y + ch * 0.46, cw * 0.86, s * 0.028, '#fff', '900', 'center');
-      UI.fit(ctx, 'Vaga vazia vira CPU', x + cw / 2, y + ch * 0.53, cw * 0.86, s * 0.02, '#aab0d8', 'normal', 'center');
+      UI.fit(ctx, touch ? (mine ? 'VAGA LIVRE' : 'TOQUE PARA ENTRAR') : soCelular() ? 'ENTRE PELO CELULAR' : 'APERTE PARA ENTRAR', x + cw / 2, y + ch * 0.46, cw * 0.86, s * 0.028, '#fff', '900', 'center');
+      UI.fit(ctx, soCelular() ? 'Leia o QR e aperte A no celular' : 'Vaga vazia vira CPU', x + cw / 2, y + ch * 0.53, cw * 0.86, s * 0.02, '#aab0d8', 'normal', 'center');
       if (typeof Online !== 'undefined') Online.drawJoin(ctx, x + cw * 0.08, y + ch * 0.6, cw * 0.84, ch * 0.38, false);
       ctx.restore();
       return;
@@ -312,8 +327,9 @@ function selectDraw(ctx, W, H) {
     const bw = Math.min(footW, W * 0.6, s * 0.7), bh = bbh, bx = W / 2 - bw / 2, by = touch && portrait ? ctlTop - bh - 6 : H * 0.975 - bh;
     UI.button(ctx, bx, by, bw, bh, 'TODOS PRONTOS!  CONTINUAR ▶', true, t, { c1: '#9dff8a', c2: '#2fbf4a', glow: '#5fe07a' });
     Toque.zone(bx - 10, by - 6, bw + 20, bh + 12, () => Toque.press('start'));
-  } else UI.hints(ctx, [['DPAD', 'escolher'], ['A', 'confirmar'], ['B', 'sair'], ['A', 'novo jogador entra']], W / 2, touch && portrait ? ctlTop - s * 0.03 : H * 0.93, s * 0.022, footW, !mine ? 'Toque numa vaga para entrar' : mine.ready ? 'Esperando os outros  •  toque no seu card ou aperte B para trocar' : touchHint);
-  if (!touch && !allReady) UI.fit(ctx, 'Teclado: setas ou WASD para andar  •  Espaço ou Enter = bomba  •  Esc = voltar  •  Mouse: clique nos menus; na partida, clique = bomba e botão direito = especial', W / 2, H * 0.975, W * 0.9, s * 0.017, '#8f95c8', 'normal', 'center');
+  } else if (soCelular()) UI.fit(ctx, '📱 Só celulares jogam: leia o QR e aperte A para pegar uma vaga  •  Vaga vazia vira CPU', W / 2, H * 0.93, W * 0.9, s * 0.026, '#ffcf7a', 'bold', 'center', '#120a24');
+  else UI.hints(ctx, [['DPAD', 'escolher'], ['A', 'confirmar'], ['B', 'sair'], ['A', 'novo jogador entra']], W / 2, touch && portrait ? ctlTop - s * 0.03 : H * 0.93, s * 0.022, footW, !mine ? 'Toque numa vaga para entrar' : mine.ready ? 'Esperando os outros  •  toque no seu card ou aperte B para trocar' : touchHint);
+  if (!touch && !allReady && !soCelular()) UI.fit(ctx, 'Teclado: setas ou WASD para andar  •  Espaço ou Enter = bomba  •  Esc = voltar  •  Mouse: clique nos menus; na partida, clique = bomba e botão direito = especial', W / 2, H * 0.975, W * 0.9, s * 0.017, '#8f95c8', 'normal', 'center');
 }
 
 // cabeçalho colorido do card (J1, ícone do controle, nome) — usado nos cards deitados
@@ -429,7 +445,7 @@ function rulesUpdate() {
   const ids = rulesIds(), N = ids.length;
   if (!ids.includes(R.sel)) R.sel = ids[0];
   for (const d of Input.list()) {
-    if (!App.slots.some(s => s.device === d.id) && d.id !== Toque.dev) continue; // toque e mouse sempre mexem nas regras
+    if (!mexeMenu(d.id) && d.id !== Toque.dev) continue; // toque e mouse sempre mexem nas regras
     const n = Input.nav(d.id), k = ids.indexOf(R.sel);
     if (n.up) { R.sel = ids[(k + N - 1) % N]; Audio2.sfx.move(); }
     if (n.down) { R.sel = ids[(k + 1) % N]; Audio2.sfx.move(); }
@@ -472,7 +488,7 @@ function rulesUpdate() {
 function rulesAskUpdate() {
   const A = App.rulesAsk;
   for (const d of Input.list()) {
-    if (!App.slots.some(s => s.device === d.id)) continue;
+    if (!mexeMenu(d.id)) continue;
     const n = Input.nav(d.id);
     if (n.left || n.right || n.up || n.down) { A.sel = 1 - A.sel; Audio2.sfx.move(); }
     if (Input.pressed(d.id, 'back')) { Audio2.sfx.back(); App.rulesAsk = null; return; }

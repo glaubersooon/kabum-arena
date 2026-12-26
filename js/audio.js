@@ -405,7 +405,7 @@ const Audio2 = (() => {
   // Altura de cada pessoa (Hz). É voz de desenho animado: mais aguda e fofa que a voz real,
   // mas cada um com a sua (os homens mais graves, as mulheres mais agudas).
   const HUMANS = {
-    joao: { f: 235, sex: 'm' }, bruno: { f: 180, sex: 'm' }, glauber: { f: 200, sex: 'm' }, rhavi: { f: 220, sex: 'm' }, gustavo: { f: 165, sex: 'm' },
+    joao: { f: 235, sex: 'm' }, bruno: { f: 180, sex: 'm' }, glauber: { f: 200, sex: 'm' }, rhavi: { f: 220, sex: 'm' }, gustavo: { f: 165, sex: 'm' }, gustavinho: { f: 390, sex: 'm', vib: 0.03, vr: 11 },
     bianca: { f: 400, sex: 'f' }, giovanna: { f: 330, sex: 'f', vib: 0.05, vr: 7 }, regina: { f: 345, sex: 'f', vib: 0.03, vr: 6 },
     hingrid: { f: 410, sex: 'f' }, camila: { f: 370, sex: 'f' }, hemelly: { f: 420, sex: 'f' },
   };
@@ -700,7 +700,7 @@ const Audio2 = (() => {
     },
   };
   // altura de cada espécie (filhotes: tudo um pouco mais agudo e fofo)
-  const ANIMAL_F = { dog: 430, cat: 850, siamese: 720, fox: 600, penguin: 320, dragon: 190, frog: 170, sheep: 360, turtle: 150, bird: 2400 };
+  const ANIMAL_F = { dog: 430, cat: 850, siamese: 720, pinguca: 610, fox: 600, penguin: 320, dragon: 190, frog: 170, sheep: 360, turtle: 150, bird: 2400 };
   const lastVoice = {};
   function voice(ch, line, force) {
     if (!ctx || !ch) return;
@@ -709,10 +709,10 @@ const Audio2 = (() => {
     lastVoice[key] = now;
     const jit = 0.95 + Math.random() * 0.1;
     if (HUMANS[ch.id]) { human(HUMANS[ch.id], line, jit); return; }
-    const kind = ch.id === 'natasha' ? 'siamese' : ch.kind;
-    const make = ANIMALS[kind === 'siamese' ? 'cat' : kind];
+    const kind = ch.id === 'natasha' ? 'siamese' : ch.siam ? 'pinguca' : ch.kind;
+    const make = ANIMALS[kind === 'siamese' || kind === 'pinguca' ? 'cat' : kind];
     if (!make) { human({ f: 220, sex: 'f' }, line, jit); return; }
-    const rep = make(ANIMAL_F[kind] * jit, kind === 'siamese');
+    const rep = make(ANIMAL_F[kind] * jit, kind === 'siamese' || kind === 'pinguca');
     (rep[line] || rep.hup)();
   }
 

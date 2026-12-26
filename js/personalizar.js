@@ -14,7 +14,7 @@ const Personalizar = (() => {
   const EYE = ['#3b2516', '#6a3c1c', '#5d8a4a', '#4fa35a', '#4a6a7a', '#7cc4f0', '#3a7bff', '#7a4ab8', '#8a8a96'];
   const CLOTH = ['#1b1b22', '#4a4a55', '#9a9aa8', '#f6f6f8', '#c8102e', '#ff5c6c', '#ff8a2b', '#ffd23a', '#d9c4a0', '#8a5a2b', '#5fe07a', '#23822e', '#2fbfa6', '#6d8fbf', '#3a7bff', '#1d3f99', '#7a4ab8', '#ff73c6'];
   const GLASSES = [null, '#1e1a1a', '#8a3a50', '#c8a040', '#c0c0c8', '#3a7bff', '#ff73c6'];
-  const STYLES = { curlyShort: 'Cacheado curto', curlyFringe: 'Cacheado c/ franja', sidePart: 'Repartido', buzz: 'Raspadinho', straightBob: 'Chanel', midBangs: 'Médio c/ franja', bangsLong: 'Longo c/ franja', longMiddle: 'Longo liso', longWavy: 'Longo ondulado', longSide: 'Longo de lado' };
+  const STYLES = { curlyShort: 'Cacheado curto', curlyFringe: 'Cacheado c/ franja', sidePart: 'Repartido', buzz: 'Raspadinho', curlyBig: 'Cacheado cheio', straightBob: 'Chanel', midBangs: 'Médio c/ franja', bangsLong: 'Longo c/ franja', longMiddle: 'Longo liso', longWavy: 'Longo ondulado', longSide: 'Longo de lado' };
   const BEARDS = { none: 'Sem barba', light: 'Rala', short: 'Aparada', full: 'Cheia', goatee: 'Cavanhaque' };
   const HUMAN_FIELDS = [
     ['skin', 'Pele', SKIN], ['hair', 'Cabelo', HAIR], ['hairStyle', 'Penteado', Object.keys(STYLES)], ['eye', 'Olhos', EYE],

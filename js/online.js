@@ -106,12 +106,29 @@ const Online = (() => {
     }).catch(() => { if (!server) status = 'off'; });
     readInfo();
   }
+  // ---- a sala não abriu? descobre o motivo (aparece na TV no lugar do QR) ----
+  let falhas = 0, motivo = '', testando = false, inicioT = performance.now();
+  function diagnosticar(cod) {
+    if (!naNuvem || testando) return;
+    testando = true;
+    const http = NUVEM.replace(/^ws/, 'http') + '/?t=' + Date.now(), fim = m => { motivo = m; testando = false; };
+    if (navigator.onLine === false) { fim('SEM INTERNET'); return; }
+    const alcanca = (u, o) => new Promise(ok => { const t = setTimeout(() => ok(false), 8000); fetch(u, o).then(() => { clearTimeout(t); ok(true); }, () => { clearTimeout(t); ok(false); }); });
+    alcanca(http, { mode: 'no-cors', cache: 'no-store' }).then(central => {
+      if (central) { fim('S2-' + cod); return; }                    // chega na central, mas a conexão ao vivo não abre
+      alcanca(pasta + 'versao.txt?t=' + Date.now(), { cache: 'no-store' }).then(site => fim(site ? 'S1-' + cod : 'SEM INTERNET')); // site abre, central não
+    });
+  }
   function connect() {
     status = 'connecting';
     const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
     const base = naNuvem ? NUVEM : proto + location.host;
     try { ws = new WebSocket(base + '/ws?host=1' + (code ? '&code=' + code : '')); } catch (e) { status = 'off'; return; }
+    // conexão presa (sem abrir nem dar erro): desiste depois de 10 s e tenta de novo
+    const eu = ws; let abriu = false, encerrada = false;
+    const guarda = setTimeout(() => { if (!abriu) { try { eu.close(); } catch (e) {} caiu(0); } }, 10000);
     ws.onmessage = e => {
+      abriu = true; clearTimeout(guarda); falhas = 0; motivo = '';
       let m; try { m = JSON.parse(e.data); } catch (_) { return; }
       if (m.t === 'room') { code = m.code; status = 'on'; buildUrl(); }
       else if (m.t === 'leave') {
@@ -135,7 +152,14 @@ const Online = (() => {
         }
       }
     };
-    ws.onclose = () => { status = 'connecting'; for (const k in phones) { phones[k].connected = false; phones[k].bits = 0; phones[k].lost = performance.now(); } setTimeout(connect, 2000); };
+    function caiu(cod) {
+      if (encerrada) return; encerrada = true; clearTimeout(guarda);
+      status = 'connecting';
+      if (!abriu) { falhas++; if (falhas === 1 || falhas % 5 === 0) diagnosticar(cod); }
+      for (const k in phones) { phones[k].connected = false; phones[k].bits = 0; phones[k].lost = performance.now(); }
+      setTimeout(connect, Math.min(10000, 2000 + falhas * 500));
+    }
+    ws.onclose = e => caiu(e && e.code || 0);
   }
   function buildUrl() {
     if (!code) return;
@@ -281,11 +305,16 @@ const Online = (() => {
   let shareMsg = '', shareT = 0;
   function share() {
     if (!joinUrl) return;
-    Audio2.sfx.select();
     const text = 'Vem jogar KABUM! Arena comigo! Abra o link e seu celular vira o controle (sala ' + code + '):';
-    const done = m => { shareMsg = m; shareT = performance.now(); };
-    if (navigator.share) { navigator.share({ title: 'KABUM! Arena', text, url: joinUrl }).catch(() => {}); return; }
-    const all = text + ' ' + joinUrl;
+    shareLink(text, joinUrl, m => { shareMsg = m; shareT = performance.now(); });
+  }
+  function shareLink(text, url, done) {
+    Audio2.sfx.select();
+    if (navigator.share) { navigator.share({ title: 'KABUM! Arena', text, url }).catch(e => { if (!e || e.name !== 'AbortError') copyLink(text, url, done); }); return; }
+    copyLink(text, url, done);
+  }
+  function copyLink(text, url, done) {
+    const all = text + ' ' + url;
     const old = () => {
       const ta = document.createElement('textarea'); ta.value = all; ta.style.cssText = 'position:fixed;opacity:0';
       document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
@@ -301,6 +330,23 @@ const Online = (() => {
     if (naNuvem) { location.href = pasta + 'c/?novo=1' + teste; return; }
     const base = info && info.public ? info.public : location.origin;
     location.href = base + '/c?novo=1';
+  }
+
+  // TV sem sala ainda: diz o que está acontecendo no lugar do QR
+  function drawAviso(ctx, x, y, w, h) {
+    if (code || !server || performance.now() - inicioT < 1500) return;
+    const s = Math.min(w * 0.075, h * 0.12), ruim = !!motivo, cx = x + w / 2;
+    ctx.save();
+    ctx.fillStyle = 'rgba(10,8,30,0.72)'; roundRect(ctx, x, y, w, h, s * 0.8); ctx.fill();
+    ctx.strokeStyle = ruim ? '#ff8a6a' : '#21d4fd'; ctx.lineWidth = 2; roundRect(ctx, x, y, w, h, s * 0.8); ctx.stroke();
+    const L = !ruim ? [['Abrindo a sala' + '.'.repeat(1 + Math.floor(performance.now() / 500) % 3), '#ffd23a', 1.1], ['o QR code aparece aqui', '#cfd3ff', 0.8]]
+      : [['O QR não abriu nesta TV', '#ffd23a', 1.05],
+        [motivo === 'SEM INTERNET' ? 'A TV está sem internet.' : motivo[1] === '1' ? 'A internet da TV bloqueia a sala.' : 'A TV não abriu a conexão ao vivo.', '#fff', 0.8],
+        [motivo === 'SEM INTERNET' ? 'Confira o Wi-Fi da TV.' : 'Teste a TV no Wi-Fi do celular.', '#fff', 0.8],
+        ['Código do erro: ' + motivo, '#ff9f80', 0.85], ['tentando de novo...', '#9fe8ff', 0.7]];
+    const gap = s * 1.45; let ly = y + h / 2 - (L.length - 1) * gap / 2 + s * 0.35;
+    for (const [tx, col, k] of L) { UI.fit(ctx, tx, cx, ly, w * 0.9, s * k, col, 'bold', 'center'); ly += gap; }
+    ctx.restore();
   }
 
   // painel com QR code + código da sala (usado na seleção e no título)
@@ -344,7 +390,7 @@ const Online = (() => {
   }
 
   return {
-    start, devices, buzz, tick, drawJoin, share,
+    start, devices, buzz, tick, drawJoin, drawAviso, share, shareLink,
     get available() { return web && server; }, get code() { return code; }, get status() { return status; }, get url() { return joinUrl; },
     get count() { return Object.values(phones).filter(p => p.connected).length; },
   };

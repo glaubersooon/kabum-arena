@@ -20,7 +20,7 @@ const Instalar = (() => {
   // com a versão nova (sem precisar instalar de novo).
   // Jeito principal: o número da versão que está rodando (VERSAO) é comparado com o arquivo versao.txt
   // do site, sempre lido direto da internet. Os dois mudam juntos a cada envio ao GitHub.
-  const VERSAO = '2026-12-15a';
+  const VERSAO = '2026-12-25b';
   let nova = false, atualizando = false, conferidoT = -1e9;
   function conferirVersao() {
     fetch('versao.txt?t=' + Date.now(), { cache: 'no-store' })
@@ -75,9 +75,37 @@ const Instalar = (() => {
     } else tipT = performance.now();
   }
 
+  // ---- compartilhar o jogo (link fixo do site, não o da sala) ----
+  const SITE = 'https://glaubersooon.github.io/kabum-arena/';
+  let shMsg = '', shT = -1e9;
+  function compartilhar() {
+    Online.shareLink('Vem jogar KABUM! Arena! É de graça e abre direto no navegador:', SITE, m => { shMsg = m; shT = performance.now(); });
+  }
+  function drawShare(ctx, x, y, h) {
+    const w = h * 5.2, msg = performance.now() - shT < 2500 ? shMsg : '';
+    ctx.save();
+    ctx.fillStyle = msg ? 'rgba(40,160,80,0.95)' : 'rgba(33,212,253,0.24)'; roundRect(ctx, x, y, w, h, h / 2); ctx.fill();
+    ctx.strokeStyle = msg ? '#b8ffc8' : '#21d4fd'; ctx.lineWidth = 1.5; roundRect(ctx, x, y, w, h, h / 2); ctx.stroke();
+    let tx = x + w / 2, tw = w - h * 0.5;
+    if (!msg) { // ícone de compartilhar: três bolinhas ligadas
+      const ix = x + h * 0.62, iy = y + h / 2, r = h * 0.095, a = [ix - h * 0.17, iy], b = [ix + h * 0.17, iy - h * 0.2], c = [ix + h * 0.17, iy + h * 0.2];
+      ctx.strokeStyle = ctx.fillStyle = '#fff'; ctx.lineWidth = Math.max(1.2, h * 0.055);
+      ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke();
+      for (const p of [a, b, c]) { ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, Math.PI * 2); ctx.fill(); }
+      tx = x + h * 1.0 + (w - h * 1.35) / 2; tw = w - h * 1.4;
+    }
+    UI.fit(ctx, msg || 'Compartilhar jogo', tx, y + h * 0.66, tw, h * 0.46, '#fff', 'bold', 'center');
+    ctx.restore();
+    Toque.zone(x - 4, y - 6, w + 10, h + 12, compartilhar);
+  }
+
   function draw(ctx, W, H) {
     const s0 = Math.min(W, H);
-    if (!can()) { if (nova) drawNova(ctx, W, H, s0 * 0.025); return; }
+    if (!TV) { // canto de cima: ao lado do "Instalar" (ou no lugar dele, quando já está instalado / no PC)
+      const h = Math.max(26, s0 * (touch() ? 0.06 : 0.045)), x0 = s0 * 0.025;
+      drawShare(ctx, can() ? x0 + h * 3.9 + s0 * 0.02 : x0, x0, h);
+    }
+    if (!can()) { if (nova) drawNova(ctx, W, H, s0 * 0.025 + (TV ? 0 : Math.max(26, s0 * 0.06) + s0 * 0.02)); return; }
     if (nova) drawNova(ctx, W, H, s0 * 0.025 + Math.max(26, s0 * 0.06) + s0 * 0.02); // abaixo do "Instalar"
     const s = Math.min(W, H), h = Math.max(26, s * 0.06), w = h * 3.9, x = s * 0.025, y = s * 0.025;
     ctx.save();

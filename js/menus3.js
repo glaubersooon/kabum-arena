@@ -74,7 +74,7 @@ function openItems() {
 function itemsUpdate() {
   const R = App.rules, C = R.itemCounts, N = ITEM_ORDER.length + 2;
   for (const d of Input.list()) {
-    if (!App.slots.some(s => s.device === d.id)) continue;
+    if (!mexeMenu(d.id)) continue;
     const n = Input.nav(d.id);
     if (n.up) { itemsSel = (itemsSel + N - 1) % N; Audio2.sfx.move(); }
     if (n.down) { itemsSel = (itemsSel + 1) % N; Audio2.sfx.move(); }
@@ -214,7 +214,7 @@ function cpuPickUpdate(dt) {
   for (let i = 0; i < cpuBump.length; i++) cpuBump[i] = Math.max(0, cpuBump[i] - dt * 4);
   if (cpuSel >= list.length) cpuSel = 0;
   for (const d of Input.list()) {
-    if (!App.slots.some(s => s.device === d.id)) continue;
+    if (!mexeMenu(d.id)) continue;
     const n = Input.nav(d.id);
     if (list.length) {
       if (n.up) { cpuSel = (cpuSel + list.length - 1) % list.length; Audio2.sfx.move(); }
