@@ -6,7 +6,18 @@
 const Personalizar = (() => {
   const web = location.protocol === 'http:' || location.protocol === 'https:';
   const pN = new URLSearchParams(location.search).get('nuvem') || '';
-  const BASE = (/^wss?:\/\//.test(pN) ? pN.replace(/^ws/, 'http') : 'https://kabum-arena.kabumjogo.workers.dev') + '/api/';
+  // caminhos até a central (iguais aos de js/online.js): se um não responder, usa o outro
+  const BASES = /^wss?:\/\//.test(pN) ? pN.split(',').map(u => u.replace(/^ws/, 'http')) : ['https://kabum-arena.pages.dev', 'https://kabum-arena.kabumjogo.workers.dev'];
+  let viaApi = 0;
+  function pedir(p, opt, resta = BASES.length - 1) {
+    const c = typeof AbortController !== 'undefined' ? new AbortController() : null, t = c && setTimeout(() => c.abort(), 8000);
+    return fetch(BASES[viaApi] + '/api/' + p, Object.assign({}, opt, c ? { signal: c.signal } : {})).then(r => { clearTimeout(t); return r.json(); }, e => {
+      clearTimeout(t);
+      if (resta <= 0) throw e;
+      viaApi = (viaApi + 1) % BASES.length;
+      return pedir(p, opt, resta - 1);
+    });
+  }
 
   // ---- o que dá para mudar ----
   const SKIN = ['#fbe3d3', '#f4cdb4', '#f0c6a6', '#e9b48f', '#d9a079', '#c99068', '#b97a52', '#9a6442', '#7a4a30', '#5a3424'];
@@ -53,10 +64,10 @@ const Personalizar = (() => {
   try { aplicar(JSON.parse(localStorage.getItem('kabum-mods') || '{}')); } catch (e) {}
 
   // ---- conversa com a central ----
-  const post = (p, body) => fetch(BASE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+  const post = (p, body) => pedir(p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   function baixar() {
     if (!web) return Promise.resolve();
-    return fetch(BASE + 'personagens', { cache: 'no-store' }).then(r => r.json()).then(j => {
+    return pedir('personagens', { cache: 'no-store' }).then(j => {
       if (!j || !j.mods) return;
       const s = JSON.stringify(j.mods);
       if (s !== JSON.stringify(mods)) { aplicar(j.mods); try { localStorage.setItem('kabum-mods', s); } catch (e) {} }

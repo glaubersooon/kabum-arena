@@ -88,7 +88,7 @@ const Online = (() => {
   const pNuvem = new URLSearchParams(location.search).get('nuvem') || '';
   // Caminhos até a central: se um não abrir (tem operadora que não chega a todos os endereços), tenta o próximo.
   // (teste: ?nuvem=ws://a,ws://b)
-  const NUVENS = /^wss?:\/\//.test(pNuvem) ? pNuvem.split(',') : ['wss://kabum-arena.kabumjogo.workers.dev'];
+  const NUVENS = /^wss?:\/\//.test(pNuvem) ? pNuvem.split(',') : ['wss://kabum-arena.pages.dev', 'wss://kabum-arena.kabumjogo.workers.dev'];
   let via = 0;
   try { via = Math.max(0, NUVENS.indexOf(localStorage.getItem('kabum-via'))); } catch (e) {}
   const naNuvem = web && (/\.github\.io$/i.test(location.hostname) || !!pNuvem);
