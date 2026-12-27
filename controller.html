@@ -211,7 +211,7 @@
 <script>
 (() => {
   // caminhos até a central das salas (nuvem/worker.js): se um não abrir, tenta o próximo (igual em js/online.js)
-  const NUVENS = ['wss://kabum-arena.kabumjogo.workers.dev'];
+  const NUVENS = ['wss://kabum-arena.pages.dev', 'wss://kabum-arena.kabumjogo.workers.dev'];
   let via = 0, falhas = 0;
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
