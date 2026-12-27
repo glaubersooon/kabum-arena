@@ -7,7 +7,7 @@ const AI = (() => {
     const d = grid(Infinity);
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (g.flames[y][x]) d[y][x] = 0;
     for (const f of g.falling) d[f.y][f.x] = 0;
-    const bombs = g.bombs.map(b => ({ x: b.x, y: b.y, fire: b.fire, type: b.type, t: b.type === 'remote' ? Math.min(b.timer, 0.8) : b.timer }));
+    const bombs = g.bombs.filter(b => !(b.air && b.air.held)).map(b => ({ x: b.x, y: b.y, fire: b.fire, type: b.type, t: b.type === 'remote' ? Math.min(b.timer, 0.8) : b.timer }));
     if (extra) bombs.push(extra);
     // propagação de reação em cadeia (simples)
     for (let it = 0; it < 3; it++) for (const b of bombs) for (const o of bombs) {
@@ -113,6 +113,11 @@ const AI = (() => {
     if (mine.length && !mine.some(b => inBlast(g, b, cx, cy)) && (lv > 1 || Math.random() < 0.02)) {
       const foes = g.players.filter(q => q.alive && q !== p && !(g.opts.teams && q.team === p.team));
       if (mine.some(b => g.t - b.born > 2.2 || foes.some(e => inBlast(g, b, Math.round(e.x), Math.round(e.y))))) out.special = true;
+    }
+    // Muque: normal e difícil às vezes agarram quem está na frente; quem carrega arremessa logo
+    if (p.carry) { if (g.t - p.carry.t > 0.6) out.special = true; }
+    else if (p.grab && lv > 1 && !out.special && Math.random() < dt * (lv === 3 ? 1.6 : 0.5)) {
+      const c = g.grabTarget(p); if (c && c.q && !(g.opts.teams && c.q.team === p.team)) out.special = true;
     }
     const danger = dangerMap(g);
     // perigo: percebe com um atraso que depende do nível

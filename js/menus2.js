@@ -403,7 +403,8 @@ const HELP_ITEMS = [
   ['bomb', '+1 Bomba', 'mais bombas ao mesmo tempo'], ['fire', '+1 Fogo', 'explosão maior'], ['maxfire', 'Fogo Máximo', 'alcance total'],
   ['speed', 'Velocidade', 'anda mais rápido'], ['kick', 'Chute', 'empurre bombas andando contra elas'], ['shield', 'Escudo', 'aguenta uma explosão'],
   ['remote', 'Bomba Remota', 'explode quando você aperta L/R'], ['pierce', 'Perfurante', 'a explosão atravessa os blocos'],
-  ['line', 'Fileira', 'parado em cima da sua bomba, aperte A:\nas outras bombas saem em fila à frente'], ['glove', 'Luva', 'aperte L/R para arremessar bombas'],
+  ['line', 'Fileira', 'parado em cima da sua bomba, aperte A:\nas outras bombas saem em fila à frente'], ['glove', 'Luva', 'de frente para uma bomba, aperte L/R:\nela voa 3 casas'],
+  ['grab', 'Muque', 'L/R segura a bomba ou o jogador da frente;\nA ou L/R de novo arremessa'],
   ['bpass', 'Fantasma', 'passa por cima das bombas'],
   ['egg', 'Ovo', 'bichinho de montar (L/R = habilidade);\nprotege você de 1 explosão'],
   ['skull', 'Caveira', 'maldição! passa ao encostar em alguém'],
@@ -415,7 +416,7 @@ function helpDraw(ctx, W, H) {
   const pw = W * 0.92, px = W * 0.04;
   // controles
   UI.glass(ctx, px, H * 0.13, pw, H * 0.17, 16, null, true);
-  const pc = !touchOn(), ctl = [['DPAD', 'andar'], ['A', pc ? 'bomba (ou clique)' : 'bomba'], ['L/R', 'detonar / arremessar / parar chute' + (pc ? ' (ou botão direito)' : '')], ['START', 'pausa']];
+  const pc = !touchOn(), ctl = [['DPAD', 'andar'], ['A', pc ? 'bomba (ou clique)' : 'bomba'], ['L/R', 'detonar / segurar / arremessar / parar chute' + (pc ? ' (ou botão direito)' : '')], ['START', 'pausa']];
   const big = pc ? 1 : 1.4; // celular: letras maiores
   UI.hints(ctx, ctl, W / 2, H * 0.18, s * 0.024 * big, pw * 0.95, true);
   UI.fit(ctx, 'O último que sobrar vence a rodada. Quando o tempo acaba, começa a PRESSA e blocos caem do céu!', W / 2, H * 0.24, pw * 0.94, s * 0.022 * big, '#fff', 'normal', 'center');

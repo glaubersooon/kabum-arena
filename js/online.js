@@ -239,7 +239,7 @@ const Online = (() => {
       if (p.dash) o.da = [p.dash.dx, p.dash.dy];
       if (p.shield) o.sh = p.shield;
       if (p.curse) o.cu = p.curse;
-      if (p.kick) o.k = 1; if (p.line) o.l = 1; if (p.glove) o.gl = 1; if (p.bpass) o.bp = 1;
+      if (p.kick) o.k = 1; if (p.line) o.l = 1; if (p.glove) o.gl = 1; if (p.grab) o.gr = 1; if (p.carry) o.ca = 1; if (p.bpass) o.bp = 1;
       if (p.ghost) o.gh = [r2(p.ghost.pos), r2(p.ghost.cd), p.ghost.moving ? 1 : 0];
       return o;
     });
@@ -311,7 +311,7 @@ const Online = (() => {
         chName = CHARACTERS[sl.ch] ? CHARACTERS[sl.ch].name : '';
         const g = App.game, pl = g && g.players && g.players.find(q => q.device === dev);
         if (App.scene === 'select') text = sl.ready ? 'Pronto! Esperando os outros (START começa)' : '◀ ▶ escolhe o personagem • A confirma';
-        else if (App.scene === 'game' && pl) text = pl.alive ? (pl.mount ? 'L/R: habilidade do bichinho!' : 'A: bomba • L/R: especial') : (pl.ghost ? 'Vingança! A ou L/R arremessa bomba' : 'Você caiu! Já já tem vingança...');
+        else if (App.scene === 'game' && pl) text = pl.heldBy ? 'Te pegaram! Aperte A várias vezes para escapar' : pl.carry ? 'A ou L/R: arremessar!' : pl.alive ? (pl.mount ? 'L/R: habilidade do bichinho!' : pl.grab ? 'A: bomba • L/R: segurar e arremessar' : 'A: bomba • L/R: especial') : (pl.ghost ? 'Vingança! A ou L/R arremessa bomba' : 'Você caiu! Já já tem vingança...');
         else if (App.scene === 'champion') text = 'Fim de campeonato! A para jogar de novo';
         else text = 'Use o direcional e A nos menus';
       } else if (App.scene === 'game') text = 'Partida em andamento — entre na próxima!';

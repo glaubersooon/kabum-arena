@@ -1,6 +1,6 @@
 // ===== Motor do jogo =====
 const BASIC_ITEMS = ['bomb', 'bomb', 'bomb', 'fire', 'fire', 'fire', 'speed', 'speed', 'kick', 'maxfire', 'shield', 'skull'];
-const SPECIAL_ITEMS = ['remote', 'pierce', 'line', 'glove', 'bpass', 'egg'];
+const SPECIAL_ITEMS = ['remote', 'pierce', 'line', 'glove', 'grab', 'bpass', 'egg'];
 // Bichinhos de montaria que nascem dos ovos (cada um com uma habilidade no botão L/R)
 const MOUNTS = {
   pulo:    { name: 'Saltita', animal: 'coelhinha', what: 'pula por cima de blocos e bombas', cd: 0.9, color: '#ff8ad8' },
@@ -12,6 +12,8 @@ const MOUNTS = {
 const MOUNT_KINDS = Object.keys(MOUNTS);
 const CURSES = ['slow', 'fast', 'reverse', 'nobomb', 'diarrhea'];
 const BOMB_TIME = 2.6, FLAME_TIME = 0.55, REMOTE_MAX = 12, GHOST_CD = 2, HURRY_WARN = 5;
+// Muque (power-up 'grab'): segura uma bomba ou um jogador em cima da cabeça e arremessa
+const HOLD_H = 1.2, HOLD_PLAYER = 2.5, HOLD_BOMB = 4, THROW_DIST = 4;
 const DIR_V = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
 // Anel por cima da borda, usado pelos carrinhos da Vingança
@@ -87,8 +89,8 @@ class Game {
     const perk = p.ch.perk || {};
     Object.assign(p, {
       maxBombs: 1 + (perk.bombs || 0), fire: 2 + (perk.fire || 0), speedLv: Math.max(0, 1 + (perk.speed || 0)),
-      kick: !!perk.kick, shield: perk.shield ? 1 : 0, bombType: perk.remote ? 'remote' : 'normal', line: !!perk.line, glove: !!perk.glove, bpass: !!perk.bpass,
-      curse: null, curseT: 0, invuln: 0, mount: null, hop: null, dash: null,
+      kick: !!perk.kick, shield: perk.shield ? 1 : 0, bombType: perk.remote ? 'remote' : 'normal', line: !!perk.line, glove: !!perk.glove, grab: !!perk.grab, bpass: !!perk.bpass,
+      carry: null, heldBy: null, curse: null, curseT: 0, invuln: 0, mount: null, hop: null, dash: null,
     });
   }
 
@@ -96,6 +98,7 @@ class Game {
     let s = 3.1 + p.speedLv * 0.45;
     if (p.curse === 'slow') s = 2.2;
     if (p.curse === 'fast') s = 7.5;
+    if (p.carry && p.carry.q) s *= 0.8; // carregando alguém: um pouco mais devagar
     return Math.min(s, 7.5);
   }
 
@@ -181,8 +184,10 @@ class Game {
     return true;
   }
 
-  // Botão especial (L/R): detona remotas, arremessa com a luva ou para bomba chutada
+  // Botão especial (L/R): segura/arremessa com o Muque, detona remotas, arremessa com a luva ou para bomba chutada
   special(p) {
+    if (p.carry) { this.throwCarried(p); return; }
+    if (p.grab && this.grabNear(p)) return;
     const remotes = this.bombs.filter(b => b.owner === p && b.type === 'remote' && !b.air);
     if (remotes.length) { remotes.sort((a, b) => a.born - b.born); remotes[0].timer = 0; return; }
     if (p.mount && p.mount.cd <= 0 && this.mountAbility(p)) { p.mount.cd = MOUNTS[p.mount.kind].cd; return; }
@@ -192,6 +197,68 @@ class Game {
       if (b) { this.throwBomb(b, dx, dy, 3); Audio2.sfx.kick(); Audio2.voice(p.ch, 'hup'); return; }
     }
     for (const b of this.bombs) if (b.owner === p && b.slide) b.slide = null;
+  }
+
+  // ---------- Muque: segurar e arremessar ----------
+  // quem (ou o quê) dá para segurar agora: jogador na frente ou colado; senão, a bomba de baixo ou a da frente
+  grabTarget(p) {
+    const [dx, dy] = DIR_V[p.dir];
+    let best = null, bd = 1.3;
+    for (const q of this.players) {
+      if (q === p || !q.alive || q.mount || q.hop || q.dash || q.heldBy || q.invuln > 0 || (q.noGrab || 0) > this.t) continue;
+      const rx = q.x - p.x, ry = q.y - p.y, f = rx * dx + ry * dy, side = Math.abs(rx * dy) + Math.abs(ry * dx);
+      if (f > -0.35 && f < bd && side < 0.55) { best = q; bd = f; }
+    }
+    if (best) return { q: best };
+    const x = Math.round(p.x), y = Math.round(p.y), b = this.bombAt(x, y) || this.bombAt(x + dx, y + dy);
+    return b ? { b } : null;
+  }
+  grabNear(p) {
+    if (p.carry || p.heldBy) return false;
+    const c = this.grabTarget(p);
+    if (!c) return false;
+    if (c.q) { this.release(c.q); c.left = HOLD_PLAYER; c.q.heldBy = p; c.q.stunT = 0; c.q.moving = false; if (typeof Online !== 'undefined') Online.buzz(c.q.device, 200); Audio2.voice(c.q.ch, 'ouch', true); }
+    else { c.left = HOLD_BOMB; c.b.slide = null; c.b.passers.clear(); c.b.air = { held: p }; }
+    c.t = this.t; p.carry = c; p.squash = 0.25;
+    this.syncCarry(p);
+    Audio2.sfx.boing(); Audio2.voice(p.ch, 'hup');
+    return true;
+  }
+  // o que está na cabeça acompanha quem carrega
+  syncCarry(p) {
+    const c = p.carry; if (!c) return;
+    const h = HOLD_H + (p.mount ? 0.48 : 0);
+    if (c.q) { c.q.x = p.x; c.q.y = p.y; c.q.hopH = h; }
+    else { c.b.x = Math.round(p.x); c.b.y = Math.round(p.y); c.b.fx = p.x; c.b.fy = p.y; c.b.h = h * 0.75; }
+  }
+  throwCarried(p, dist = THROW_DIST) {
+    const c = p.carry; if (!c) return;
+    const [dx, dy] = DIR_V[p.dir], x = Math.round(p.x), y = Math.round(p.y);
+    p.carry = null; p.squash = 0.2;
+    if (c.b) this.throwBomb(c.b, dx, dy, dist, c.b.h);
+    else {
+      const q = c.q, spot = this.landingSpot(x, y, dx, dy, dist) || [x, y];
+      q.heldBy = null; q.noGrab = this.t + 3.5; q.dir = p.dir;
+      q.hop = { x0: p.x, y0: p.y, x1: spot[0], y1: spot[1], t: 0, dur: 0.5, h0: q.hopH, thrown: true };
+    }
+    Audio2.sfx.kick(); Audio2.voice(p.ch, 'hup');
+  }
+  // solta tudo sem arremessar (quem carregava caiu ou ficou tonto; quem estava preso escapou)
+  release(p) {
+    const c = p.carry, h = p.heldBy;
+    if (c) {
+      p.carry = null;
+      const x = Math.round(p.x), y = Math.round(p.y);
+      if (c.q) { const q = c.q; q.heldBy = null; q.hopH = 0; q.x = x; q.y = y; q.noGrab = this.t + 1.5; q.invuln = Math.max(q.invuln, 0.8); q.squash = 0.25; }
+      else {
+        const b = c.b; b.x = x; b.y = y;
+        if (this.map[y][x] === 0 && !this.bombs.some(o => o !== b && !o.air && o.x === x && o.y === y)) {
+          b.air = null; b.fx = x; b.fy = y; b.h = 0; b.slide = null; if (b.type !== 'remote') b.timer = Math.max(b.timer, 1.2);
+          for (const q of this.players) if (q.alive && Math.abs(q.x - x) < 0.99 && Math.abs(q.y - y) < 0.99) b.passers.add(q);
+        } else { const [dx, dy] = DIR_V[p.dir]; this.throwBomb(b, dx, dy, 1, b.h); }
+      }
+    }
+    if (h) this.release(h);
   }
 
   landingSpot(x, y, dx, dy, dist) {
@@ -206,11 +273,14 @@ class Game {
     return null;
   }
 
-  throwBomb(b, dx, dy, dist) {
+  throwBomb(b, dx, dy, dist, h0) {
     const spot = this.landingSpot(b.x, b.y, dx, dy, dist);
-    if (!spot) return;
+    if (!spot) { // sem lugar para cair: a que estava na mão some; a do chão fica onde está
+      if (b.air) { const i = this.bombs.indexOf(b); if (i >= 0) this.bombs.splice(i, 1); b.owner.active = Math.max(0, b.owner.active - 1); }
+      return;
+    }
     b.slide = null;
-    b.air = { x0: b.fx, y0: b.fy, x1: spot[0], y1: spot[1], dx: spot[2], dy: spot[3], t: 0, dur: 0.45 };
+    b.air = { x0: b.fx, y0: b.fy, x1: spot[0], y1: spot[1], dx: spot[2], dy: spot[3], t: 0, dur: 0.45, h0: h0 || 0 };
     b.x = spot[0]; b.y = spot[1];
     if (b.type !== 'remote') b.timer = Math.max(b.timer, 1.2);
   }
@@ -290,6 +360,7 @@ class Game {
       case 'pierce': p.bombType = 'pierce'; break;
       case 'line': p.line = true; break;
       case 'glove': p.glove = true; break;
+      case 'grab': p.grab = true; if (!p.cpu) this.popup('MUQUE!', p.x, p.y, '#ff8fc4'); break;
       case 'bpass': p.bpass = true; break;
       case 'shield': p.shield = 1; Audio2.sfx.shield(); break;
       case "egg": this.hatch(p, tx === undefined ? null : this.eggKind(tx, ty)); return;
@@ -369,11 +440,12 @@ class Game {
   }
 
   kill(p, src) {
-    if (!p.alive || p.invuln > 0) return;
+    if (!p.alive || p.invuln > 0 || p.heldBy) return; // nos braços de alguém: quem leva a explosão é quem carrega
     if (p.mount) { this.loseMount(p); return; }
     if (p.shield && typeof Online !== "undefined") Online.buzz(p.device, 160);
     if (p.shield) { p.shield = 0; p.invuln = 1.6; Audio2.sfx.shield(); Audio2.voice(p.ch, 'ouch', true); this.burst(p.x, p.y, '#7ef9ff', 18); return; }
     const drops = this.dropList(p);
+    this.release(p);
     p.alive = false; p.deathT = 0; p.curse = null; p.ghost = null; p.stunT = 0;
     this.stat(p).d++; if (src && src.owner && src.owner !== p) this.stat(src.owner).k++;
     // os itens que ele tinha pegado se espalham pela arena
@@ -464,12 +536,28 @@ class Game {
     for (const p of this.players) {
       const it = intents[p.idx] || {};
       if (!p.alive) { if (p.ghost) this.updateGhost(p, it, dt); continue; }
+      if (p.heldBy) { // nos braços de alguém: não anda; apertar botões ajuda a escapar
+        const c = p.heldBy.carry;
+        if (!c || c.q !== p || !p.heldBy.alive) { p.heldBy = null; p.hopH = 0; }
+        else {
+          p.moving = false; p.dir = ['left', 'down', 'right', 'down'][Math.floor(this.t * 8) % 4]; // esperneando
+          if (it.bomb || it.special) c.left -= 0.35;
+          if (p.curse) { p.curseT -= dt; if (p.curseT <= 0) p.curse = null; }
+          continue;
+        }
+      }
       let dx = it.dx || 0, dy = it.dy || 0, canAct = true;
       if (p.mount && p.mount.cd > 0) p.mount.cd -= dt;
       if (p.hop) { // pulando com a Saltita: no ar, ignora comandos até cair
         const h = p.hop; h.t += dt; const k = Math.min(1, h.t / h.dur);
-        p.x = h.x0 + (h.x1 - h.x0) * k; p.y = h.y0 + (h.y1 - h.y0) * k; p.hopH = Math.sin(k * Math.PI);
-        if (k >= 1) { p.x = h.x1; p.y = h.y1; p.hop = null; p.hopH = 0; p.squash = 0.25; Audio2.sfx.thud(); }
+        p.x = h.x0 + (h.x1 - h.x0) * k; p.y = h.y0 + (h.y1 - h.y0) * k; p.hopH = Math.sin(k * Math.PI) + (h.h0 || 0) * (1 - k);
+        if (k >= 1) {
+          p.x = h.x1; p.y = h.y1; p.hop = null; p.hopH = 0; p.squash = 0.25; Audio2.sfx.thud();
+          if (h.thrown) { // arremessado: cai tonto; se cair em cima de alguém, os dois ficam tontos
+            for (const q of this.players) if (q !== p && q.alive && !q.heldBy && !q.hop && Math.round(q.x) === h.x1 && Math.round(q.y) === h.y1) this.stun(q);
+            this.stun(p);
+          }
+        }
         dx = dy = 0; canAct = false;
       } else if (p.dash) { // rolando com o Rolinho: vai reto até bater
         const D = p.dash, ox = p.x, oy = p.y; D.t += dt;
@@ -500,6 +588,12 @@ class Game {
         }
       }
       this.portalCheck(p);
+      if (p.carry) { // carregando: A ou L/R arremessa; se demorar demais, escapa (jogador) ou vai sozinha (bomba)
+        this.syncCarry(p); p.carry.left -= dt;
+        if (canAct && this.t - p.carry.t > 0.15 && (it.bomb || it.special)) this.throwCarried(p);
+        else if (p.carry.left <= 0) { if (p.carry.q) { const q = p.carry.q; this.release(p); q.noGrab = this.t + 3; this.popup('ESCAPOU!', q.x, q.y, q.color); this.stun(p); } else this.throwCarried(p); }
+        canAct = false;
+      }
       if (canAct && (it.bomb || p.curse === 'diarrhea')) { if (this.placeBomb(p)) { p.squash = 0.2; if (Math.random() < 0.3) Audio2.voice(p.ch, 'giggle'); } }
       if (canAct && it.special) this.special(p);
       if (p.invuln > 0) p.invuln -= dt;
@@ -509,7 +603,7 @@ class Game {
       if (item && !p.hop) { this.items[ty][tx] = null; this.pickup(p, item, tx, ty); }
     }
     for (const a of this.players) for (const b of this.players) {
-      if (a !== b && a.alive && b.alive && a.curse && !b.curse && Math.hypot(a.x - b.x, a.y - b.y) < 0.6) { b.curse = a.curse; b.curseT = a.curseT; a.curse = null; Audio2.sfx.curse(); }
+      if (a !== b && a.alive && b.alive && !a.hop && !b.hop && a.curse && !b.curse && Math.hypot(a.x - b.x, a.y - b.y) < 0.6) { b.curse = a.curse; b.curseT = a.curseT; a.curse = null; Audio2.sfx.curse(); }
     }
     // entra no carrinho da Vingança depois da animação de derrota
     if (this.opts.revenge && !(this.hurry && !this.opts.revengeHurry)) for (const p of this.players) if (!p.alive && !p.ghost && p.deathT > 1.3) {
@@ -525,7 +619,7 @@ class Game {
     if (teamsLeft <= 1) {
       this.phase = 'end'; this.phaseT = 3.2;
       this.result = alive.length ? { winner: alive[0], team: this.opts.teams ? alive[0].team : undefined } : { draw: true };
-      for (const p of this.players) p.ghost = null;
+      for (const p of this.players) { p.ghost = null; this.release(p); if (p.hop) { p.x = p.hop.x1; p.y = p.hop.y1; p.hop = null; p.hopH = 0; } } // ninguém fica parado no ar
       if (alive.length) { Audio2.sfx.win(); Audio2.voice(alive[0].ch, 'win', true); }
     }
   }
@@ -553,6 +647,7 @@ class Game {
     if (p.kick && !perk.kick) out.push('kick');
     if (p.glove && !perk.glove) out.push('glove');
     if (p.line && !perk.line) out.push('line');
+    if (p.grab && !perk.grab) out.push('grab');
     if (p.bpass && !perk.bpass) out.push('bpass');
     if (p.bombType === 'pierce') out.push('pierce');
     else if (p.bombType === 'remote' && !perk.remote) out.push('remote');
@@ -585,6 +680,7 @@ class Game {
   }
 
   stun(p) {
+    this.release(p);
     p.stunT = 1.1; p.squash = 0.45; p.dash = null;
     if (typeof Online !== "undefined") Online.buzz(p.device, 220);
     Audio2.sfx.bonk(); Audio2.voice(p.ch, 'bonk', true);
@@ -658,10 +754,15 @@ class Game {
     for (const r of [...this.runaways]) { r.t += dt; r.x += r.dx * 5 * dt; r.y += r.dy * 5 * dt; if (r.t > (r.ko ? 1.25 : 1.1)) this.runaways.splice(this.runaways.indexOf(r), 1); }
     for (const q of [...this.pushes]) { q.t += dt; if (q.t > 0.16) this.pushes.splice(this.pushes.indexOf(q), 1); }
     for (const b of [...this.bombs]) {
+      if (b.air && b.air.held) { // na mão de alguém: o pavio espera
+        const c = b.air.held;
+        if (!c.alive || !c.carry || c.carry.b !== b) { b.air = null; b.h = 0; b.fx = b.x; b.fy = b.y; }
+        continue;
+      }
       if (b.air) {
         const a = b.air; a.t += dt;
         const k = Math.min(1, a.t / a.dur);
-        b.fx = a.x0 + (a.x1 - a.x0) * k; b.fy = a.y0 + (a.y1 - a.y0) * k; b.h = Math.sin(k * Math.PI) * 1.6;
+        b.fx = a.x0 + (a.x1 - a.x0) * k; b.fy = a.y0 + (a.y1 - a.y0) * k; b.h = Math.sin(k * Math.PI) * 1.6 + (a.h0 || 0) * (1 - k);
         if (k >= 1) {
           b.air = null; b.fx = b.x; b.fy = b.y; b.h = 0; Audio2.sfx.thud();
           const other = this.bombs.find(o => o !== b && !o.air && o.x === b.x && o.y === b.y);
@@ -700,7 +801,7 @@ class Game {
         this.falling.splice(this.falling.indexOf(f), 1);
         this.map[f.y][f.x] = 1; this.items[f.y][f.x] = null; this.hidden[f.y][f.x] = null;
         const b = this.bombAt(f.x, f.y); if (b) { this.bombs.splice(this.bombs.indexOf(b), 1); b.owner.active = Math.max(0, b.owner.active - 1); }
-        for (const p of this.players) if (p.alive && Math.round(p.x) === f.x && Math.round(p.y) === f.y) { p.shield = 0; p.invuln = 0; p.mount = null; p.hop = null; p.dash = null; this.kill(p); }
+        for (const p of this.players) if (p.alive && Math.round(p.x) === f.x && Math.round(p.y) === f.y) { this.release(p); p.shield = 0; p.invuln = 0; p.mount = null; p.hop = null; p.dash = null; this.kill(p); }
         Audio2.sfx.thud(); this.shake = Math.min(this.shake + 0.15, 0.8);
         this.burst(f.x, f.y, '#ccc', 6);
       }

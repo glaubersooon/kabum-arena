@@ -16,8 +16,8 @@ const HUMANS = [
   { id: 'regina', name: 'Regina', desc: 'Ciganinha da Lua', perk: { shield: 1 }, perkText: 'Começa com Escudo',
     skin: '#f3c8aa', hair: '#e0b45a', hairStyle: 'straightBob', eye: '#4a6a7a', glasses: '#8a3a50', glassesShape: 'cateye', glassesCord: '#e8c860', lips: '#d23a4a',
     top: 'gypsy', topC: '#c8102e', topC2: '#ffd23a', pants: '#a00d24', shoes: '#7a0a1a', rose: true, hoops: true },
-  { id: 'glauber', name: 'Glauber', desc: 'Cacheado e Glaumouroso', perk: { glove: true }, perkText: 'Começa com Luva',
-    skin: '#c98d62', hair: '#151010', hairStyle: 'curlyShort', eye: '#3a2414', glasses: '#1e1a1a', glassesShape: 'square', beard: '#2a1a12', beardStyle: 'light',
+  { id: 'glauber', name: 'Glauber', desc: 'Cacheado e Glaumouroso', perk: { bombs: 1 }, perkText: 'Começa com +1 Bomba',
+    noBlush: true, noLash: true, skin: '#c98d62', hair: '#151010', hairStyle: 'curlyShort', eye: '#2c190d', glasses: '#1e1a1a', glassesShape: 'square', beard: '#2a1a12', beardStyle: 'light',
     top: 'plain', topC: '#d9c4a0', topC2: '#b8a07a', pants: '#2a3550', shoes: '#6b4226', earring: true },
   { id: 'hingrid', name: 'Hingrid', desc: 'Bruxinha da lua', perk: { remote: true }, perkText: 'Começa com Bomba Remota',
     skin: '#f4cdb4', hair: '#e8742a', hairStyle: 'longWavy', eye: '#4fa35a', lips: '#d2486a', hat: 'witch',
@@ -365,8 +365,8 @@ function drawHuman(ctx, h, x, y, s, o = {}) {
     ctx.globalAlpha = a0;
   }
 
-  // braços (balançam andando)
-  for (const sx of [-1, 1]) {
+  // braços (balançam andando; carregando alguém, o render.js desenha os braços para cima)
+  if (!o.carry) for (const sx of [-1, 1]) {
     const sw = step * sx * 0.35;
     ctx.save(); ctx.translate(sx * tw * 0.95, ty + s * 0.03); const holds = h.holds && sx > 0 && !o.dead, ang = holds ? -0.95 + sw * 0.3 : sx * 0.25 + sw;
     ctx.rotate(ang);
@@ -507,7 +507,7 @@ function drawFace(ctx, h, hy, HR, s, side, t, o, ol, lw, PR) {
       ctx.beginPath(); ctx.arc(cx + HR * 0.065, ey + HR * 0.09, HR * 0.03, 0, Math.PI * 2); ctx.fill();
       // linha da pálpebra de cima (dá definição ao olho no tamanho pequeno)
       if (h.mood !== 'bored') { ctx.strokeStyle = '#2a1620'; ctx.lineWidth = Math.max(1, s * 0.013); ctx.beginPath(); ctx.ellipse(cx, ey, HR * 0.18, HR * 0.22, 0, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke(); }
-      if (PR && h.mood !== 'bored') { // premium: cílio de cima mais marcado com pontinha para fora + traço fino embaixo
+      if (PR && h.mood !== 'bored' && !h.noLash) { // premium: cílio de cima mais marcado com pontinha para fora + traço fino embaixo
         ctx.strokeStyle = '#2a1620'; ctx.lineWidth = Math.max(1.2, s * 0.02); ctx.beginPath();
         if (sx > 0) ctx.ellipse(cx, ey, HR * 0.185, HR * 0.225, 0, Math.PI * 1.32, Math.PI * 1.93);
         else ctx.ellipse(cx, ey, HR * 0.185, HR * 0.225, 0, Math.PI * 1.68, Math.PI * 1.07, true);

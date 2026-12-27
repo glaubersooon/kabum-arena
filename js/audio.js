@@ -592,6 +592,19 @@ const Audio2 = (() => {
         win: () => { meow(0, f, 0.45, 0.2); meow(0.5, f * 1.15, 0.45, 0.5); mrrp(1.0, f * 1.2, 0.25); },
       };
     },
+    // gato raivoso: rosnado grave e chiado "fffsss"
+    angry(f) {
+      const L = ANIMALS.cat(f, true);
+      const gr = (t, p, d = 0.4) => mew(t, d, [[0, p * 0.5, 0.15, 0.6], [0.4, p * 0.62, 0.45, 1], [1, p * 0.45, 0.1, 0]], { vol: 0.32, q: 4, fs: 0.85, growl: 1, gr: 26 });
+      const mad = (t, p, d = 0.45) => mew(t, d, [[0, p * 0.9, 0.2, 0.5], [0.3, p * 1.35, 1, 1], [0.7, p * 1.25, 0.9, 1], [1, p * 0.8, 0.2, 0]], { vol: 0.3, q: 6, fs: 0.9, growl: 0.7, gr: 34 });
+      return Object.assign({}, L, {
+        bonk: () => { hiss(0, 0.18, 0.12); mad(0.1, f * 0.9, 0.6); },
+        yay: () => { gr(0, f, 0.22); mad(0.2, f * 1.1, 0.35); },
+        giggle: () => gr(0, f * 0.9, 0.4),
+        hup: () => { hiss(0, 0.16, 0.1); gr(0.02, f * 1.2, 0.2); },
+        win: () => { gr(0, f, 0.35); mad(0.35, f * 1.2, 0.6); hiss(0.95, 0.25, 0.1); },
+      });
+    },
     // dragãozinho: "ráurr!" rouco com tremor, fumacinha e baforada de fogo nos momentos grandes
     dragon(f) {
       const roar = (t, p, d, v = 0.34, endK = 0.7) => {
@@ -700,7 +713,7 @@ const Audio2 = (() => {
     },
   };
   // altura de cada espécie (filhotes: tudo um pouco mais agudo e fofo)
-  const ANIMAL_F = { dog: 430, cat: 850, siamese: 720, pinguca: 610, fox: 600, penguin: 320, dragon: 190, frog: 170, sheep: 360, turtle: 150, bird: 2400 };
+  const ANIMAL_F = { dog: 430, cat: 850, siamese: 720, pinguca: 640, raivoso: 520, fox: 600, penguin: 320, dragon: 190, frog: 170, sheep: 360, turtle: 150, bird: 2400 };
   const lastVoice = {};
   function voice(ch, line, force) {
     if (!ctx || !ch) return;
@@ -709,8 +722,8 @@ const Audio2 = (() => {
     lastVoice[key] = now;
     const jit = 0.95 + Math.random() * 0.1;
     if (HUMANS[ch.id]) { human(HUMANS[ch.id], line, jit); return; }
-    const kind = ch.id === 'natasha' ? 'siamese' : ch.siam ? 'pinguca' : ch.kind;
-    const make = ANIMALS[kind === 'siamese' || kind === 'pinguca' ? 'cat' : kind];
+    const kind = ch.id === 'natasha' ? 'siamese' : ch.tipsy ? 'pinguca' : ch.angry ? 'raivoso' : ch.kind;
+    const make = ANIMALS[kind === 'siamese' || kind === 'pinguca' ? 'cat' : kind === 'raivoso' ? 'angry' : kind];
     if (!make) { human({ f: 220, sex: 'f' }, line, jit); return; }
     const rep = make(ANIMAL_F[kind] * jit, kind === 'siamese' || kind === 'pinguca');
     (rep[line] || rep.hup)();

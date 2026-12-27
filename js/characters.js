@@ -9,8 +9,8 @@ const CHARACTERS = [
   { id:'pipoca', name:'Pipoca', kind:'cat',     color:'#ff73c6', dark:'#b43d86', light:'#ffe0f3', desc:'Gata travessa',      perk:{ kick:true, speed:-1, fire:1 }, perkText:'Chute +1 Fogo, lenta' },
   { id:'tuim',   name:'Tuim',   kind:'bird',    color:'#ffd23a', dark:'#c48d0a', light:'#ff8a2b', desc:'Passarinho esperto', perk:{ bombs:1 },  perkText:'+1 Bomba' },
   { id:'beethoven', name:'Beethoven', kind:'dog', color:'#2a262e', nameColor:'#e8a050', dark:'#16131a', light:'#d9893a', desc:'Doguinho cansado', perk:{ shield:1, bombs:1, speed:-1 }, perkText:'Escudo +1 Bomba, lento' },
-  { id:'silver', name:'Silver', kind:'cat', siam:true, color:'#e6d6bf', nameColor:'#dfe6f2', dark:'#4a3b38', light:'#fffaf2', desc:'Gata pinguça', perk:{ bpass:true }, perkText:'Começa com Fantasma' },
-  { id:'mulambo', name:'Mulambo', kind:'cat', noir:true, color:'#2b2832', nameColor:'#ffd83a', dark:'#17151c', light:'#3b3744', collar:'#f7c61e', desc:'A gatinha trans', perk:{ speed:1, shield:1 }, perkText:'+1 Velocidade e Escudo' },
+  { id:'silver', name:'Silver', kind:'cat', siam:true, color:'#e6d6bf', nameColor:'#dfe6f2', dark:'#4a3b38', light:'#fffaf2', angry:true, desc:'Gato raivoso', perk:{ bpass:true }, perkText:'Começa com Fantasma' },
+  { id:'mulambo', name:'Mulambo', kind:'cat', noir:true, tipsy:true, color:'#2b2832', nameColor:'#ffd83a', dark:'#17151c', light:'#3b3744', collar:'#f7c61e', desc:'Gata cachaceira trans', perk:{ speed:1, shield:1 }, perkText:'+1 Velocidade e Escudo' },
 ];
 
 const PLAYER_COLORS = ['#4da3ff', '#ff5c6c', '#5fe07a', '#ffd23a', '#b77bff'];
@@ -110,7 +110,7 @@ function drawCharacter(ctx, ch, x, y, s, o = {}) {
   const back = dir === 'up';
   if (!o.dead) { // respira parado; estica e achata andando (pivô nos pés)
     const [qx, qy, lean] = artSquash(t, moving, side);
-    ctx.translate(0, s * 0.3); ctx.rotate(lean + (ch.siam ? Math.sin(t * 2.1) * 0.07 : 0) /* a gata pinguça cambaleia */); ctx.scale(qx, qy); ctx.translate(0, -s * 0.3);
+    ctx.translate(0, s * 0.3); ctx.rotate(lean + (ch.tipsy ? Math.sin(t * 2.1) * 0.07 : 0) /* a gata cachaceira cambaleia */); ctx.scale(qx, qy); ctx.translate(0, -s * 0.3);
   }
   // sombra leve de um tom só (luz do alto à esquerda): pinta o que sobra fora da cópia deslocada do desenho
   const cel = (path, kx, ky, c) => {
@@ -141,6 +141,10 @@ function drawCharacter(ctx, ch, x, y, s, o = {}) {
     tail(); ctx.strokeStyle = C;
     if (ch.siam) { const tg = ctx.createLinearGradient(0, 0, R * 0.9, -R * 1.05); tg.addColorStop(0, C); tg.addColorStop(0.55, D); ctx.strokeStyle = tg; } // rabo escurecendo até a ponta
     ctx.lineWidth = R * 0.2; tail();
+    if (ch.angry) { // rabo eriçado de raiva
+      ctx.strokeStyle = D; ctx.lineWidth = R * 0.07;
+      for (let i = 0; i < 6; i++) { const k = i / 5, tx = R * (0.5 + (0.4 + wag * 0.4) * k), ty = -R * (0.35 + 0.7 * k); for (const e of [-1, 1]) { ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + e * R * 0.21, ty - R * 0.07); ctx.stroke(); } }
+    }
     ctx.fillStyle = D; ctx.beginPath(); ctx.arc(R * (0.9 + wag * 0.4), -R * 1.05, R * 0.1, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   } else if (K === 'dragon') { // rabo com ponta de seta
@@ -269,8 +273,8 @@ function drawCharacter(ctx, ch, x, y, s, o = {}) {
   }
 
   // ---- bracinhos ----
-  for (const sx of [-1, 1]) {
-    const holds = ch.siam && sx > 0 && !o.dead, ang = holds ? -0.8 + step * 0.12 : sx * (0.5 + step * 0.4);
+  if (!o.carry) for (const sx of [-1, 1]) {
+    const holds = ch.tipsy && sx > 0 && !o.dead, ang = holds ? -0.8 + step * 0.12 : sx * (0.5 + step * 0.4);
     ctx.save(); ctx.translate(sx * bw * 0.9, cy - bh * 0.15); ctx.rotate(ang);
     if (holds) { // garrafinha de pinga (rótulo com patinha)
       ctx.save(); ctx.translate(0, R * 0.4); ctx.rotate(-ang + 0.22);
@@ -387,10 +391,16 @@ function drawCharacter(ctx, ch, x, y, s, o = {}) {
       // reflexo principal grande + um secundário pequeno
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(px - HR * 0.065, ey - HR * 0.045, HR * 0.08, HR * 0.09, 0, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(px + HR * 0.065, ey + HR * 0.12, HR * 0.04, 0, Math.PI * 2); ctx.fill();
-      if (ch.siam) { // pálpebras pesadas e tortas (uma mais caída que a outra)
+      if (ch.angry) { // olhar de bravo: pálpebra descendo para o nariz e sobrancelha grossa
+        const li = ey - HR * 0.02, lo = ey - HR * 0.25;
+        ctx.save(); ctx.beginPath(); ctx.ellipse(exx, ey, HR * 0.25, HR * 0.3, 0, 0, Math.PI * 2); ctx.clip();
+        ctx.fillStyle = '#8a6c58'; ctx.beginPath(); ctx.moveTo(exx - sx * HR * 0.3, li); ctx.lineTo(exx + sx * HR * 0.3, lo); ctx.lineTo(exx + sx * HR * 0.3, ey - HR * 0.4); ctx.lineTo(exx - sx * HR * 0.3, ey - HR * 0.4); ctx.closePath(); ctx.fill(); ctx.restore();
+        ctx.strokeStyle = '#2a1b22'; ctx.lineWidth = Math.max(1.2, s * 0.028); ctx.beginPath(); ctx.moveTo(exx - sx * HR * 0.25, li - HR * 0.02); ctx.lineTo(exx + sx * HR * 0.27, lo - HR * 0.03); ctx.stroke();
+      }
+      if (ch.tipsy) { // pálpebras pesadas e tortas (uma mais caída que a outra)
         const ly = ey - HR * (sx < 0 ? 0.02 : 0.1) + Math.sin(t * 1.1) * HR * 0.03;
         ctx.save(); ctx.beginPath(); ctx.ellipse(exx, ey, HR * 0.25, HR * 0.3, 0, 0, Math.PI * 2); ctx.clip();
-        ctx.fillStyle = '#a98b72'; ctx.fillRect(exx - HR * 0.3, ey - HR * 0.35, HR * 0.6, ly - ey + HR * 0.35); ctx.restore();
+        ctx.fillStyle = shade(C, 26); ctx.fillRect(exx - HR * 0.3, ey - HR * 0.35, HR * 0.6, ly - ey + HR * 0.35); ctx.restore();
         ctx.strokeStyle = '#2a1b22'; ctx.lineWidth = Math.max(0.8, s * 0.013); ctx.beginPath(); ctx.moveTo(exx - HR * 0.24, ly); ctx.lineTo(exx + HR * 0.24, ly); ctx.stroke();
       }
       if (K === 'dog') { // pálpebra caída só no cantinho de fora (cansadinho) e olheira
@@ -406,11 +416,11 @@ function drawCharacter(ctx, ch, x, y, s, o = {}) {
       // linha da pálpebra de cima: olho bem definido mesmo pequeno
       ctx.strokeStyle = '#2a1b22'; ctx.lineWidth = TF ? Math.max(0.8, s * 0.013) : Math.max(1, s * 0.016);
       ctx.beginPath(); ctx.ellipse(exx, ey, HR * 0.24 * er, HR * 0.29 * er, 0, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
-      if (K === 'cat' || K === 'fox') { ctx.strokeStyle = '#2a1b22'; ctx.lineWidth = s * 0.012; ctx.beginPath(); ctx.moveTo(exx + sx * HR * 0.2, ey - HR * 0.12); ctx.lineTo(exx + sx * HR * 0.32, ey - HR * 0.2); ctx.stroke(); } // cílio de lado
+      if ((K === 'cat' && !ch.angry) || K === 'fox') { ctx.strokeStyle = '#2a1b22'; ctx.lineWidth = s * 0.012; ctx.beginPath(); ctx.moveTo(exx + sx * HR * 0.2, ey - HR * 0.12); ctx.lineTo(exx + sx * HR * 0.32, ey - HR * 0.2); ctx.stroke(); } // cílio de lado
       if (half) ctx.restore();
     }
   }
-  ctx.fillStyle = ch.siam ? 'rgba(255,80,100,0.6)' : ch.noir ? 'rgba(255,110,150,0.32)' : 'rgba(255,110,140,0.45)'; // (pinguça: bochecha bem corada)
+  ctx.fillStyle = ch.angry ? 'rgba(0,0,0,0)' : ch.tipsy ? 'rgba(255,80,110,0.55)' : 'rgba(255,110,140,0.45)'; // (cachaceira: bochecha bem corada; raivoso: sem blush)
   const bkX = K === 'frog' ? 0.8 : K === 'sheep' ? 0.5 : 0.64, bkY = K === 'frog' ? 0.05 : 0.32;
   for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * HR * bkX, hy + HR * bkY, HR * 0.16, HR * 0.1, 0, 0, Math.PI * 2); ctx.fill(); }
   // focinho / bico / boca
@@ -426,10 +436,10 @@ function drawCharacter(ctx, ch, x, y, s, o = {}) {
     ctx.beginPath(); ctx.moveTo(0, hy + HR * 0.44); ctx.lineTo(0, hy + HR * 0.52); ctx.arc(-HR * 0.1, hy + HR * 0.52, HR * 0.1, 0, Math.PI * 0.8); ctx.moveTo(0, hy + HR * 0.52); ctx.arc(HR * 0.1, hy + HR * 0.52, HR * 0.1, Math.PI, Math.PI * 0.2, true); ctx.stroke();
   } else if (ch.siam) {
     ctx.fillStyle = '#cdb49c'; for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * HR * 0.15, hy + HR * 0.42, HR * 0.19, HR * 0.13, 0, 0, Math.PI * 2); ctx.fill(); }
-    F('#5a1f2a', () => { ctx.moveTo(-HR * 0.2, hy + HR * 0.49); ctx.quadraticCurveTo(0, hy + HR * 0.55, HR * 0.24, hy + HR * 0.46); ctx.quadraticCurveTo(HR * 0.18, hy + HR * 0.72, HR * 0.02, hy + HR * 0.72); ctx.quadraticCurveTo(-HR * 0.16, hy + HR * 0.7, -HR * 0.2, hy + HR * 0.49); ctx.closePath(); });
-    const tl = HR * (0.27 + Math.sin(t * 2.1) * 0.03); // linguinha balançando
-    F('#ff8fa3', () => { ctx.moveTo(-HR * 0.06, hy + HR * 0.56); ctx.lineTo(HR * 0.15, hy + HR * 0.55); ctx.bezierCurveTo(HR * 0.2, hy + HR * 0.58 + tl, -HR * 0.06, hy + HR * 0.62 + tl, -HR * 0.06, hy + HR * 0.56); ctx.closePath(); });
-    ctx.strokeStyle = 'rgba(170,50,80,0.6)'; ctx.lineWidth = Math.max(0.6, s * 0.007); ctx.beginPath(); ctx.moveTo(HR * 0.045, hy + HR * 0.58); ctx.lineTo(HR * 0.045, hy + HR * 0.7); ctx.stroke();
+    // rosnando: boca aberta para baixo, dentinhos e caninos
+    F('#5a1f2a', () => { ctx.moveTo(-HR * 0.27, hy + HR * 0.7); ctx.quadraticCurveTo(-HR * 0.22, hy + HR * 0.47, 0, hy + HR * 0.48); ctx.quadraticCurveTo(HR * 0.22, hy + HR * 0.47, HR * 0.27, hy + HR * 0.7); ctx.quadraticCurveTo(0, hy + HR * 0.6, -HR * 0.27, hy + HR * 0.7); ctx.closePath(); });
+    ctx.fillStyle = '#fff'; for (const sx of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sx * HR * 0.09, hy + HR * 0.49); ctx.lineTo(sx * HR * 0.2, hy + HR * 0.52); ctx.lineTo(sx * HR * 0.16, hy + HR * 0.66); ctx.closePath(); ctx.fill(); }
+    ctx.fillRect(-HR * 0.08, hy + HR * 0.49, HR * 0.16, HR * 0.05);
     F('#2e2422', () => rpoly(ctx, [[-HR * 0.13, hy + HR * 0.24], [HR * 0.13, hy + HR * 0.24], [0, hy + HR * 0.4]], 0.28));
     ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.beginPath(); ctx.ellipse(-HR * 0.04, hy + HR * 0.275, HR * 0.04, HR * 0.02, 0, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#2a1b22'; ctx.lineWidth = s * 0.011; ctx.beginPath(); ctx.moveTo(0, hy + HR * 0.4); ctx.lineTo(0, hy + HR * 0.51); ctx.stroke();
@@ -442,6 +452,10 @@ function drawCharacter(ctx, ch, x, y, s, o = {}) {
     ctx.beginPath(); ctx.moveTo(0, hy + HR * 0.3); ctx.lineTo(0, hy + HR * 0.36);
     if (ch.noir) { ctx.arc(-HR * 0.08, hy + HR * 0.37, HR * 0.08, 0, Math.PI * 0.85); ctx.moveTo(0, hy + HR * 0.37); ctx.arc(HR * 0.08, hy + HR * 0.37, HR * 0.08, Math.PI, Math.PI * 0.15, true); }
     ctx.stroke();
+    if (ch.tipsy) { // linguinha de fora, balançando
+      const tl = HR * (0.24 + Math.sin(t * 2.1) * 0.03);
+      F('#ff8fa3', () => { ctx.moveTo(-HR * 0.02, hy + HR * 0.45); ctx.lineTo(HR * 0.16, hy + HR * 0.44); ctx.bezierCurveTo(HR * 0.21, hy + HR * 0.46 + tl, -HR * 0.03, hy + HR * 0.5 + tl, -HR * 0.02, hy + HR * 0.45); ctx.closePath(); });
+    }
     if (ch.noir) ctx.strokeStyle = 'rgba(255,255,255,0.8)'; // bigodes claros
     ctx.lineWidth = s * 0.007; for (const sx of [-1, 1]) for (const k of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sx * HR * 0.3, hy + HR * 0.34 + k * HR * 0.04); ctx.lineTo(sx * HR * 0.85, hy + HR * 0.28 + k * HR * 0.12); ctx.stroke(); }
   } else if (K === 'dog') { // focinho curtinho de filhote: almofadinha caramelo, narizinho de botão e boquinha com língua
@@ -478,7 +492,13 @@ function drawCharacter(ctx, ch, x, y, s, o = {}) {
   }
   ctx.restore();
   headShine(ctx, K, HR, hy, s, lite, TF);
-  if (ch.siam && !o.dead) { // bolhinhas de soluço subindo
+  if (ch.angry && !o.dead) { // veia saltada e fumacinha de raiva
+    const pz = 1 + Math.sin(t * 9) * 0.12, vx = HR * 0.62, vy = hy - HR * 0.62, q = HR * 0.13 * pz;
+    ctx.strokeStyle = '#ff3b3b'; ctx.lineWidth = Math.max(1, s * 0.02);
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { ctx.beginPath(); ctx.moveTo(vx + a * q * 1.35, vy + b * q * 0.35); ctx.quadraticCurveTo(vx + a * q * 0.35, vy + b * q * 0.35, vx + a * q * 0.35, vy + b * q * 1.35); ctx.stroke(); }
+    for (const e of [-1, 1]) { const k = (t * 0.9 + (e > 0 ? 0.5 : 0)) % 1, a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * Math.sin(k * Math.PI) * 0.75; ctx.fillStyle = '#f4f4ff'; ctx.beginPath(); ctx.arc(e * HR * (1.12 + k * 0.4), hy - HR * (0.45 + k * 0.45), HR * (0.09 + k * 0.1), 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = a0; }
+  }
+  if (ch.tipsy && !o.dead) { // bolhinhas de soluço subindo
     for (let i = 0; i < 3; i++) {
       const k = (t * 0.45 + i / 3) % 1, a0 = ctx.globalAlpha;
       ctx.globalAlpha = a0 * Math.sin(k * Math.PI) * 0.9; ctx.strokeStyle = '#ffffff'; ctx.fillStyle = 'rgba(190,235,255,0.45)'; ctx.lineWidth = Math.max(0.7, s * 0.009);

@@ -128,7 +128,8 @@ const Render = (() => {
         drawSoft(ctx, A, L.ox + (x - pu.dx * k) * ts, L.oy + (y - pu.dy * k) * ts, ts, x, y, t);
       }
       for (const b of g.bombs) if (b.y === y && !b.air) drawBomb(ctx, b, g, ts);
-      for (const p of g.players) if (Math.round(p.y) === y) drawPlayer(ctx, p, g, ts);
+      for (const p of g.players) if (Math.round(p.y) === y && !((p.hopH || 0) > 1)) drawPlayer(ctx, p, g, ts);
+      for (const p of g.players) if (Math.round(p.y) === y && (p.hopH || 0) > 1) drawPlayer(ctx, p, g, ts); // nos braços de alguém: por cima
       if (g.runaways) for (const r of g.runaways) if (Math.round(r.y) === y) {
         if (r.ko) { // montaria atingida: desmaia com olhos de "x", cai de lado, pisca e some numa fumacinha
           const k = Math.min(1, r.t / 0.3), fade = r.t < 0.85 ? (r.t > 0.5 && Math.floor(r.t * 14) % 2 ? 0.55 : 1) : Math.max(0, 1 - (r.t - 0.85) / 0.3);
@@ -529,7 +530,19 @@ const Render = (() => {
     }
     const ry = y - lift - seat;
     if (mt) MountArt.draw(ctx, mt.kind, x, y - lift, ts, p.dir, g.t + p.idx, p.moving, 'back', { color: p.color, alpha, scale: mscale, rolling: !!p.dash, dx: p.dash && p.dash.dx, dy: p.dash && p.dash.dy });
-    drawCharacter(ctx, p.ch, x, ry - (p.alive ? 0 : p.deathT * ts * 0.6), ts * (mt ? 0.95 : 1.05), { dir: p.dir, t: g.t + p.idx, moving: p.moving && !mt && !seat, alpha, dead: !p.alive, squash: p.squash });
+    drawCharacter(ctx, p.ch, x, ry - (p.alive ? 0 : p.deathT * ts * 0.6), ts * (mt ? 0.95 : 1.05), { dir: p.dir, t: g.t + p.idx, moving: p.moving && !mt && !seat, alpha, dead: !p.alive, squash: p.squash, carry: p.alive && !!p.carry });
+    if (p.alive && p.carry) { // braços para cima, segurando
+      const hm = p.ch.kind === 'human', skin = hm ? (p.ch.hands || p.ch.skin) : shade(p.ch.color, p.ch.noir ? 16 : -10), slv = hm && !p.ch.shortSleeve ? p.ch.topC || skin : skin;
+      const by = ry - (p.moving && !mt ? Math.abs(Math.sin((g.t + p.idx) * 14)) * ts * 0.06 : 0);
+      ctx.globalAlpha = alpha; ctx.lineCap = 'round';
+      for (const e of [-1, 1]) {
+        const path = () => { ctx.beginPath(); ctx.moveTo(x + e * ts * 0.17, by + ts * 0.07); ctx.quadraticCurveTo(x + e * ts * 0.42, by - ts * 0.1, x + e * ts * 0.27, by - ts * 0.52); };
+        ctx.strokeStyle = 'rgba(34,18,34,0.9)'; ctx.lineWidth = ts * 0.105; path(); ctx.stroke();
+        ctx.strokeStyle = slv; ctx.lineWidth = ts * 0.078; path(); ctx.stroke();
+        ctx.fillStyle = skin; ctx.strokeStyle = 'rgba(34,18,34,0.9)'; ctx.lineWidth = Math.max(0.7, ts * 0.0145); ctx.beginPath(); ctx.arc(x + e * ts * 0.26, by - ts * 0.55, ts * 0.06, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
     if (mt && !p.dash) MountArt.draw(ctx, mt.kind, x, y - lift, ts, p.dir, g.t + p.idx, p.moving, 'front', { color: p.color, alpha, scale: mscale });
     ctx.restore();
     if (dizzy) { // estrelinhas girando em volta da cabeça
@@ -546,7 +559,7 @@ const Render = (() => {
       ctx.fillStyle = '#b04bff'; ctx.globalAlpha = 0.6 + Math.sin(g.t * 10) * 0.3;
       drawSkull(ctx, x, y - ts * 0.95, ts * 0.22); ctx.globalAlpha = 1;
     }
-    if (p.alive) labels.push([p, x, y - (p.hopH || 0) * ts * 0.75 - (p.curse ? ts * 0.3 : 0) - (p.stunT > 0 ? ts * 0.1 : 0) - (p.mount ? ts * 0.34 : 0)]);
+    if (p.alive) labels.push([p, x, p.carry ? y + ts * 1.32 : y - (p.hopH || 0) * ts * 0.75 - (p.curse ? ts * 0.3 : 0) - (p.stunT > 0 ? ts * 0.1 : 0) - (p.mount ? ts * 0.34 : 0)]);
   }
 
   // etiquetas de nome: desenhadas por último, por cima de blocos e de outros personagens
@@ -644,7 +657,7 @@ const Render = (() => {
   const ITEM_STYLE = {
     bomb: ['#3a3a5a', '#7c7cff'], fire: ['#ff6a1f', '#ffd23a'], speed: ['#1fbf6a', '#9cff9c'], kick: ['#2f7bff', '#9fd0ff'],
     maxfire: ['#c4001f', '#ffb347'], shield: ['#0aa8b8', '#b5fbff'], skull: ['#5a1f8a', '#c98bff'],
-    egg: ["#e8cf9a", "#fff3d6"], remote: ['#1d3fa8', '#7aa8ff'], pierce: ['#b33a00', '#ffb070'], line: ['#6b2fa8', '#e0a0ff'], glove: ['#a8761d', '#ffe08a'], bpass: ['#1e7f86', '#a6fff4'],
+    egg: ["#e8cf9a", "#fff3d6"], remote: ['#1d3fa8', '#7aa8ff'], pierce: ['#b33a00', '#ffb070'], line: ['#6b2fa8', '#e0a0ff'], glove: ['#a8761d', '#ffe08a'], grab: ['#a3195b', '#ff8fc4'], bpass: ['#1e7f86', '#a6fff4'],
   };
   // ---- Power-ups: pedra preciosa com brilho, chanfro e reflexo passando ----
   function drawItem(ctx, type, x, y, s, t, kind) {
@@ -710,7 +723,7 @@ const Render = (() => {
       ctx.fillStyle = '#fff6a0'; ctx.beginPath(); ctx.arc(bx + br * 0.52, by - br * 1.56, sp * 0.55, 0, Math.PI * 2); ctx.fill();
     };
     // nos desenhos com contorno a sombra de cada pedacinho escurecia o vizinho: o contorno já dá o destaque
-    if (['speed', 'kick', 'remote', 'line', 'glove', 'bpass'].includes(type)) ctx.shadowColor = 'transparent';
+    if (['speed', 'kick', 'remote', 'line', 'glove', 'grab', 'bpass'].includes(type)) ctx.shadowColor = 'transparent';
     switch (type) {
       case 'bomb':
         bombIcon(x - k * 0.08, y + k * 0.15, k * 0.72);
@@ -819,6 +832,23 @@ const Render = (() => {
         ctx.fillStyle = '#1b2a40'; ctx.beginPath(); ctx.ellipse(gx - gr * 0.32, gy - gr * 0.12, gr * 0.13, gr * 0.2, 0, 0, Math.PI * 2); ctx.ellipse(gx + gr * 0.22, gy - gr * 0.12, gr * 0.13, gr * 0.2, 0, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = lw; // risquinhos de movimento
         for (const o of [-0.35, 0, 0.35]) { ctx.beginPath(); ctx.moveTo(gx - gr * 1.25, gy + o * gr); ctx.lineTo(gx - gr * 1.6, gy + o * gr); ctx.stroke(); }
+        break;
+      }
+      case 'grab': { // braço forte flexionado, com o muque saltado
+        const pu = 1 + Math.sin(t * 5) * 0.06, sk = vg('#ffd9a8', '#f0a868', y - k, y + k);
+        S(sk, () => { // braço: ombro embaixo à esquerda, cotovelo à direita, punho em cima
+          ctx.moveTo(x - k * 0.95, y + k * 0.72); ctx.lineTo(x - k * 0.95, y + k * 0.12);
+          ctx.bezierCurveTo(x - k * 0.7, y - k * 0.42 * pu, x - k * 0.05, y - k * 0.5 * pu, x + k * 0.2, y + k * 0.1);
+          ctx.lineTo(x + k * 0.26, y - k * 0.36); ctx.lineTo(x + k * 0.74, y - k * 0.36);
+          ctx.quadraticCurveTo(x + k * 1.02, y + k * 0.25, x + k * 0.86, y + k * 0.62);
+          ctx.quadraticCurveTo(x + k * 0.72, y + k * 0.86, x + k * 0.3, y + k * 0.78); ctx.quadraticCurveTo(x - k * 0.3, y + k * 0.66, x - k * 0.95, y + k * 0.72); ctx.closePath(); });
+        S(sk, () => roundRect(ctx, x + k * 0.08, y - k * 0.95, k * 0.74, k * 0.62, k * 0.2)); // punho
+        ctx.strokeStyle = 'rgba(120,56,30,0.75)'; ctx.lineWidth = lw * 0.9;
+        for (const o of [0.26, 0.45, 0.64]) { ctx.beginPath(); ctx.moveTo(x + k * o, y - k * 0.9); ctx.lineTo(x + k * o, y - k * 0.66); ctx.stroke(); }
+        ctx.beginPath(); ctx.moveTo(x + k * 0.2, y + k * 0.1); ctx.quadraticCurveTo(x + k * 0.12, y + k * 0.3, x - k * 0.08, y + k * 0.36); ctx.stroke(); // dobra do muque
+        ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.ellipse(x - k * 0.45, y - k * 0.05, k * 0.2, k * 0.09, -0.35, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = lw * 1.2; // risquinhos de força
+        for (const [a, b, c, d] of [[-0.95, -0.42, -1.08, -0.62], [-0.55, -0.66, -0.6, -0.9], [-0.15, -0.66, -0.08, -0.88]]) { ctx.beginPath(); ctx.moveTo(x + k * a, y + k * b); ctx.lineTo(x + k * c, y + k * d); ctx.stroke(); }
         break;
       }
       case 'glove': { // luvona branca de desenho arremessando uma bomba em arco
@@ -1035,7 +1065,7 @@ const Render = (() => {
       // ícones de status desenhados (cabem sempre)
       const icons = [['bomb', p.maxBombs], ['fire', p.fire], ['speed', p.speedLv]];
       if (p.bombType !== 'normal') icons.push([p.bombType, '']);
-      for (const k of ['kick', 'line', 'glove', 'bpass', 'shield']) if (p[k]) icons.push([k, '']);
+      for (const k of ['kick', 'line', 'glove', 'grab', 'bpass', 'shield']) if (p[k]) icons.push([k, '']);
       // mede a largura real (ícone + número) e encolhe tudo se não couber
       const widthFor = sz => { ctx.font = `bold ${Math.round(sz * 0.8)}px Segoe UI`; return icons.reduce((s, [, v]) => s + sz * 1.1 + (v !== '' ? ctx.measureText(String(v)).width + sz * 0.35 : 0), 0); };
       let isz = ch * 0.27;
